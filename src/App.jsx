@@ -20,6 +20,8 @@ import CourseBuilder from "@/pages/CourseBuilder";
 import Administration from "@/pages/Administration";
 import CoursePlayer from "@/pages/CoursePlayer";
 import ProfessionalPassport from "@/pages/ProfessionalPassport";
+import ProPassport from "@/pages/ProPassport";
+import ProPassportMember from "@/pages/ProPassportMember";
 import ComplianceHub from "@/pages/ComplianceHub";
 
 // Super Admin Pages
@@ -107,7 +109,10 @@ const AuthenticatedApp = () => {
           <Route path="/learning-hub" element={<LearningHub />} />
           <Route path="/cpd-certificates" element={<CPDHub />} />
           <Route path="/admin" element={<Administration />} />
+          <Route path="/pro-passport" element={<ProPassport />} />
+          <Route path="/pro-passport/:memberId" element={<ProPassportMember />} />
           <Route path="/professional-passport" element={<ProfessionalPassport />} />
+          <Route path="/professional-passport/:memberId" element={<ProPassportMember />} />
           <Route path="/compliance-hub" element={<ComplianceHub />} />
           
           {/* Org Admin Routes */}

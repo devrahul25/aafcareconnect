@@ -36,7 +36,7 @@ const ORG_NAV_ITEMS = [
   { icon: Briefcase,       label: "Staff",                 path: "/orgadmin/staff",         requiredPermission: { resource: "users", action: "read" } },
   { icon: BookOpen,        label: "Courses",               path: "/orgadmin/courses",       requiredPermission: { resource: "courses", action: "read" } },
   { icon: Award,           label: "CPD & Certificates",    path: "/cpd-certificates",       requiredPermission: { resource: "certificates", action: "read" } },
-  { icon: Shield,          label: "Professional Passport", path: "/professional-passport",  requiredPermission: { resource: "compliance", action: "read" } },
+  { icon: Shield,          label: "Pro Passport",          path: "/pro-passport",           requiredPermission: { resource: "compliance", action: "read" } },
   { icon: ShieldAlert,     label: "Compliance Hub",        path: "/compliance-hub",         requiredPermission: { resource: "compliance", action: "read" } },
   { icon: PieChart,        label: "Reports",               path: "/orgadmin/reports",       requiredPermission: { resource: "reports", action: "read" } },
   { icon: Settings,        label: "Administration",        path: "/admin",                  requiredPermission: { resource: "admin", action: "manage" } },
