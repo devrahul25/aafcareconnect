@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 
 export class CoursesRepository {
   async findAll(organizationId: string | null, filter?: { status?: string; category?: string }) {
-    const where: Prisma.CourseWhereInput = { organization_id: organizationId };
+    const where: Prisma.CourseWhereInput = { organization_id: organizationId, deleted_at: null };
 
     if (filter?.status) where.status = filter.status as any;
     if (filter?.category) where.category = filter.category;

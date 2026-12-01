@@ -135,37 +135,61 @@ export const createOrganization = async (req: Request, res: Response): Promise<v
       // Define Role Permissions
       const ROLE_PERMISSIONS: Record<string, { resource: string; action: string }[]> = {
         org_admin: [
-          { resource: 'admin',      action: 'manage' },
-          { resource: 'users',      action: 'manage' },
-          { resource: 'users',      action: 'approve' },
-          { resource: 'courses',    action: 'manage' },
-          { resource: 'compliance', action: 'create' },
-          { resource: 'compliance', action: 'read' },
-          { resource: 'compliance', action: 'update' },
-          { resource: 'compliance', action: 'delete' },
-          { resource: 'storage',    action: 'upload' },
-          { resource: 'storage',    action: 'read' },
+          { resource: 'admin',        action: 'manage' },
+          { resource: 'users',        action: 'manage' },
+          { resource: 'users',        action: 'read' },
+          { resource: 'users',        action: 'approve' },
+          { resource: 'courses',      action: 'manage' },
+          { resource: 'courses',      action: 'read' },
+          { resource: 'certificates', action: 'read' },
+          { resource: 'compliance',   action: 'create' },
+          { resource: 'compliance',   action: 'read' },
+          { resource: 'compliance',   action: 'update' },
+          { resource: 'compliance',   action: 'delete' },
+          { resource: 'storage',      action: 'upload' },
+          { resource: 'storage',      action: 'read' },
         ],
         manager: [
-          { resource: 'users',      action: 'read' },
-          { resource: 'users',      action: 'update' },
-          { resource: 'courses',    action: 'read' },
-          { resource: 'compliance', action: 'read' },
-          { resource: 'compliance', action: 'update' },
-          { resource: 'storage',    action: 'read' },
+          { resource: 'users',        action: 'read' },
+          { resource: 'users',        action: 'update' },
+          { resource: 'courses',      action: 'read' },
+          { resource: 'certificates', action: 'read' },
+          { resource: 'compliance',   action: 'read' },
+          { resource: 'compliance',   action: 'update' },
+          { resource: 'storage',      action: 'read' },
         ],
         trainer: [
-          { resource: 'courses',    action: 'create' },
-          { resource: 'courses',    action: 'read' },
-          { resource: 'courses',    action: 'update' },
-          { resource: 'storage',    action: 'upload' },
-          { resource: 'storage',    action: 'read' },
+          { resource: 'courses',      action: 'create' },
+          { resource: 'courses',      action: 'read' },
+          { resource: 'courses',      action: 'update' },
+          { resource: 'storage',      action: 'upload' },
+          { resource: 'storage',      action: 'read' },
         ],
         learner: [
-          { resource: 'courses',    action: 'read' },
-          { resource: 'compliance', action: 'read' },
+          { resource: 'courses',      action: 'read' },
+          { resource: 'compliance',   action: 'read' },
+          { resource: 'storage',      action: 'read' },
         ]
       };
+
+      // Ensure all required baseline permissions exist in DB before linking roles
+      const uniquePermKeys = new Map<string, { resource: string; action: string }>();
+      for (const perms of Object.values(ROLE_PERMISSIONS)) {
+        for (const p of perms) {
+          uniquePermKeys.set(`${p.resource}:${p.action}`, p);
+        }
+      }
+      for (const p of uniquePermKeys.values()) {
+        await tx.permission.upsert({
+          where: { resource_action: { resource: p.resource, action: p.action } },
+          update: {},
+          create: {
+            resource: p.resource,
+            action: p.action,
+            description: `${p.action} ${p.resource}`,
+          },
+        });
+      }
 
       // Fetch all system permissions once
       const allPermissions = await tx.permission.findMany();

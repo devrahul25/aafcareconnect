@@ -1,16 +1,23 @@
 import { AuthenticatedRequest } from './auth.middleware';
-import { permissionService } from './permission.service';
+import { isAdminRoleName, permissionService } from './permission.service';
 
 export class AuthorizationService {
   /**
-   * Fast edge check for permissions using the pre-resolved Set on the request context.
+   * Fast edge check for permissions using the pre-resolved Set and roles on the request context.
    * Falls back to async resolution if permissions aren't on the request.
    */
   async can(req: AuthenticatedRequest, resource: string, action: string): Promise<boolean> {
-    if (req.permissions) {
+    const authUser = req.user as any;
+    const hasAdminRole =
+      isAdminRoleName(authUser?.role) ||
+      Boolean(authUser?.user_roles?.some((ur: any) => isAdminRoleName(ur?.role?.name)));
 
-      if (req.permissions.has('admin:manage')) return true; // Org Admin bypass
-      return req.permissions.has(`${resource}:${action}`);
+    if (hasAdminRole) {
+      return true;
+    }
+
+    if (req.permissions) {
+      return permissionService.matchesPermission(req.permissions, resource, action);
     }
     // Fallback to service if req context wasn't fully hydrated
     return this.hasPermission(req.user.id, resource, action);

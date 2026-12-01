@@ -1,4 +1,5 @@
 import { RolesRepository } from './roles.repository';
+import { permissionService } from '../auth/permission.service';
 
 export class RolesService {
   static async getRoles(organization_id?: string) {
@@ -67,11 +68,14 @@ export class RolesService {
       throw new Error('Cannot rename system roles');
     }
 
-    return RolesRepository.updateRole(id, organization_id, {
+    const updated = await RolesRepository.updateRole(id, organization_id, {
       name: existing.is_system ? existing.name : name,
       description,
       permission_ids
     });
+
+    await permissionService.invalidatePermissionsForRole(id);
+    return updated;
   }
 
   static async deleteRole(id: string, organization_id: string) {

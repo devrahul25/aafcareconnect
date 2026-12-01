@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { tokenService } from '../../shared/providers/token/jwt.token.service';
 import { prisma } from '../../config/database';
-import { permissionService } from './permission.service';
+import { permissionService, isAdminRoleName } from './permission.service';
 import { logger } from '../../config/logger';
 import { OrganizationStatus, UserStatus } from '@prisma/client';
 
@@ -113,7 +113,12 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       where: { family_id: payload.sid, revoked_at: null },
       include: {
         user: {
-          include: { organization: true }
+          include: {
+            organization: true,
+            user_roles: {
+              include: { role: true }
+            }
+          }
         }
       }
     });
@@ -130,17 +135,24 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       return res.status(403).json({ success: false, error: 'Forbidden: User account is not active', code: 'AUTH_FORBIDDEN' });
     }
 
-    if (session.user.organization.status !== OrganizationStatus.ACTIVE) {
-      return res.status(403).json({ success: false, error: 'Forbidden: Organization is not active', code: 'AUTH_FORBIDDEN' });
+    if (session.user.organization.status === OrganizationStatus.SUSPENDED) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Organization is suspended', code: 'AUTH_FORBIDDEN' });
     }
 
     // 4. Resolve Permissions dynamically
     const permissions = await permissionService.getPermissions(payload.sub);
+    const primaryRole = session.user.user_roles?.[0]?.role?.name || payload.role;
+    if (
+      isAdminRoleName(primaryRole) ||
+      session.user.user_roles?.some((ur) => isAdminRoleName(ur.role?.name))
+    ) {
+      permissions.add('admin:manage');
+    }
 
     // 5. Hydrate Request Context (compatible with existing middleware)
     const authReq = req as any; // Cast to any to allow dynamic properties
 
-    // Set user with full context (for tenantContext compatibility)
+    // Set user with full context (for tenantContext & authorization compatibility)
     authReq.user = {
       id: payload.sub,
       organization_id: payload.org,
@@ -150,6 +162,8 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       status: session.user.status,
       email: session.user.email,
       full_name: session.user.full_name,
+      role: primaryRole,
+      user_roles: session.user.user_roles,
     };
 
     // Set organizationId at request level (required by tenantContext)

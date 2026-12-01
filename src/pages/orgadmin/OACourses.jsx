@@ -5,12 +5,15 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { format } from "date-fns";
 
-export default function OACourses() {
+export default function OACourses({ orgId }) {
   const [search, setSearch] = useState("");
 
   const { data: response, isLoading, isError, error } = useQuery({
-    queryKey: ['courses'],
-    queryFn: () => apiClient.get('/courses').then(res => res.data)
+    queryKey: ['courses', orgId || 'current'],
+    queryFn: () => {
+      const params = orgId ? { organization_id: orgId } : {};
+      return apiClient.get('/courses', { params }).then(res => res.data);
+    }
   });
 
   const courses = response?.data || [];
@@ -63,7 +66,11 @@ export default function OACourses() {
                 <tr>
                   <td colSpan="4" className="px-6 py-12 text-center text-red-500">
                     Failed to load courses. Please try again.
-                    {error && <div className="text-xs mt-2 font-mono break-words opacity-75">{error.message || String(error)}</div>}
+                    {error && (
+                      <div className="text-xs mt-2 font-mono break-words opacity-75">
+                        {error?.response?.data?.error || error.message || String(error)}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : filteredCourses.length === 0 ? (

@@ -1,7 +1,8 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { UsersController } from './users.controller';
-import { requireAuth } from '../auth/auth.middleware';
+import { requireAuth, AuthenticatedRequest } from '../auth/auth.middleware';
 import { requirePermission } from '../auth/authorization.middleware';
+import { authorizationService } from '../auth/authorization.service';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 
 const router = Router();
@@ -9,10 +10,25 @@ const router = Router();
 // All routes require authentication
 router.use(requireAuth);
 
-// Get all users (admin/org_manager only)
+// Read access middleware for listing users (allows users:read or learners:read when filtering by learner)
+const requireUsersListPermission = async (req: Request, res: Response, next: NextFunction) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const canReadUsers = await authorizationService.can(authReq, 'users', 'read');
+    const canReadLearners = req.query.role === 'learner' && await authorizationService.can(authReq, 'learners', 'read');
+    if (canReadUsers || canReadLearners) {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        error: 'Forbidden: Insufficient permissions for users:read',
+        code: 'AUTH_FORBIDDEN'
+    });
+};
+
+// Get all users (admin/org_manager/authorized staff)
 router.get(
     '/',
-    requirePermission('users', 'manage'),
+    requireUsersListPermission,
     asyncHandler(UsersController.getUsers)
 );
 
@@ -33,7 +49,7 @@ router.post(
 // Get user profile (Full detail)
 router.get(
     '/:userId/profile',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'read'),
     asyncHandler(UsersController.getUserProfile)
 );
 
@@ -78,7 +94,7 @@ router.get(
 // Get user by ID
 router.get(
     '/:userId',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'read'),
     asyncHandler(UsersController.getUser)
 );
 

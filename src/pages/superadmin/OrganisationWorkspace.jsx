@@ -5,6 +5,7 @@ import { Building2, Users, BookOpen, CheckCircle2, Award, PieChart, CreditCard, 
 
 import OrgStaff from "../orgadmin/Staff";
 import OrgLearners from "../orgadmin/Learners";
+import OrgCourses from "../orgadmin/OACourses";
 import OrgSettings from "../orgadmin/OrganisationSettings";
 import { apiClient } from "@/api/apiClient";
 
@@ -90,6 +91,8 @@ export default function OrganisationWorkspace() {
         return <OrgStaff orgId={orgId} />;
       case "learners":
         return <OrgLearners orgId={orgId} />;
+      case "courses":
+        return <OrgCourses orgId={orgId} />;
       case "settings":
         return <OrgSettings orgId={orgId} />;
       default:
