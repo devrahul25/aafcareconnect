@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import CourseSidebar from "@/components/course/CourseSidebar";
 import CourseTopBar from "@/components/course/CourseTopBar";
@@ -16,6 +16,7 @@ export default function CoursePlayer() {
   const { user } = useAuth();
   const { courseId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const learnerName = user?.full_name || "Foster Carer";
 
   // 1. Fetch Enrolment & Course Data securely
@@ -139,6 +140,11 @@ export default function CoursePlayer() {
     mutationFn: (score) => apiClient.post(`/course-enrolments/${enrolmentData.id}/complete`, { score }),
     onSuccess: () => {
       setPassedCourse(true);
+      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['learner-certificates'] });
+      queryClient.invalidateQueries({ queryKey: ['cpd-certificates'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       toast({ title: "Congratulations!", description: "You have completed the course and earned your certificate." });
     }
   });

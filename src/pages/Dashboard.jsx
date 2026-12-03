@@ -149,6 +149,12 @@ export default function Dashboard() {
     enabled: isLearner && !!user?.id
   });
 
+  const { data: learnerCerts = [] } = useQuery({
+    queryKey: ['learner-certificates', user?.id],
+    queryFn: () => apiClient.get(`/cpd-certificates?user_id=${user?.id}`).then(res => res.data.data || []),
+    enabled: isLearner && !!user?.id
+  });
+
   const { data: learnerCompliance = [] } = useQuery({
     queryKey: ['learner-compliance', user?.id],
     queryFn: () => apiClient.get(`/compliance-records?userId=${user?.id}`).then(res => res.data.data || []),
@@ -178,10 +184,28 @@ export default function Dashboard() {
     const assigned = learnerEnrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED');
     const completed = learnerEnrolments.filter(e => e.status === 'COMPLETED');
     
-    // Calculate total CPD hours from completed courses
-    const totalCPD = completed.reduce((acc, curr) => {
-      return acc + (curr.course?.duration_minutes ? curr.course.duration_minutes / 60 : 0);
+    // Calculate total CPD hours from CPD certificates and completed courses (without double-counting)
+    const certTitles = new Set(
+      learnerCerts.map(c => (c.title || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const certCPD = learnerCerts.reduce((acc, c) => acc + (Number(c.cpd_hours) || 0), 0);
+    const uncertificatedCourseCPD = completed.reduce((acc, curr) => {
+      const course = curr.course;
+      if (!course) return acc;
+      const certTitle = (course.certificate_title || '').trim().toLowerCase();
+      const courseTitle = (course.title || '').trim().toLowerCase();
+      if ((certTitle && certTitles.has(certTitle)) || (courseTitle && certTitles.has(courseTitle))) {
+        return acc;
+      }
+      const hrs =
+        Number(course.cpd_hours) > 0
+          ? Number(course.cpd_hours)
+          : course.duration_minutes && Number(course.duration_minutes) > 0
+          ? Number(course.duration_minutes) / 60
+          : 0;
+      return acc + hrs;
     }, 0);
+    const totalCPD = certCPD + uncertificatedCourseCPD;
 
     // Get the most recently accessed course that is in progress
     const continueCourse = inProgress.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))[0];

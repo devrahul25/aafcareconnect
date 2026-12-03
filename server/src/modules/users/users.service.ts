@@ -31,10 +31,34 @@ export class UsersService {
 
         const usersWithMetrics = result.users.map((u: any) => {
             const assignedCourses = u.course_enrolments?.length || 0;
-            const completedCourses = u.course_enrolments?.filter((e: any) => e.status === 'COMPLETED').length || 0;
-            const cpdHours = u.cpd_certificates?.reduce((sum: number, c: any) => sum + (c.cpd_hours || 0), 0) || 0;
+            const completedEnrolments = u.course_enrolments?.filter((e: any) => e.status === 'COMPLETED') || [];
+            const completedCourses = completedEnrolments.length;
+
+            const certs = u.cpd_certificates || [];
+            const certTitles = new Set(
+                certs.map((c: any) => (c.title || '').trim().toLowerCase()).filter(Boolean)
+            );
+            const certCpdHours = certs.reduce((sum: number, c: any) => sum + (Number(c.cpd_hours) || 0), 0);
+            const uncertificatedCourseCpd = completedEnrolments.reduce((sum: number, e: any) => {
+                const course = e.course;
+                if (!course) return sum;
+                const certTitle = (course.certificate_title || '').trim().toLowerCase();
+                const courseTitle = (course.title || '').trim().toLowerCase();
+                if ((certTitle && certTitles.has(certTitle)) || (courseTitle && certTitles.has(courseTitle))) {
+                    return sum;
+                }
+                const hrs =
+                    Number(course.cpd_hours) > 0
+                        ? Number(course.cpd_hours)
+                        : course.duration_minutes > 0
+                        ? Number((course.duration_minutes / 60).toFixed(1))
+                        : 0;
+                return sum + hrs;
+            }, 0);
+
+            const cpdHours = Number((certCpdHours + uncertificatedCourseCpd).toFixed(1));
             const complianceScore = assignedCourses > 0 ? Math.round((completedCourses / assignedCourses) * 100) : 100;
-            const certificates = u.cpd_certificates?.length || 0;
+            const certificates = certs.length;
 
             const userCopy = { ...u };
             delete userCopy.course_enrolments;

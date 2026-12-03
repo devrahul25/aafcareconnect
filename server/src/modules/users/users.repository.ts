@@ -52,7 +52,19 @@ export class UsersRepository {
                             name: true
                         }
                     },
-                    course_enrolments: true,
+                    course_enrolments: {
+                        include: {
+                            course: {
+                                select: {
+                                    id: true,
+                                    title: true,
+                                    certificate_title: true,
+                                    cpd_hours: true,
+                                    duration_minutes: true,
+                                },
+                            },
+                        },
+                    },
                     cpd_certificates: true,
                     _count: {
                         select: {

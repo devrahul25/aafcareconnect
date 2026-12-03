@@ -1,24 +1,154 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import PageHeader from "@/components/ui/PageHeader";
-import { Clock, History, Download, Filter, FileText } from "lucide-react";
+import { Clock, History, Download, Filter, FileText, Loader2 } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/api/apiClient";
 
-const CPD_HISTORY = [
-  { id: 1, title: "Information Security Basics", date: "12 May 2026", hours: 1.5, category: "Compliance", type: "Online Course" },
-  { id: 2, title: "Health & Safety Basics", date: "01 Mar 2026", hours: 2.0, category: "Health & Safety", type: "Online Course" },
-  { id: 3, title: "First Aid Practical Seminar", date: "15 Jan 2026", hours: 4.0, category: "Practical Training", type: "In-Person Event" },
-  { id: 4, title: "Safeguarding Policy Review", date: "10 Nov 2025", hours: 1.0, category: "Safeguarding", type: "Reading Material" },
-];
+const BAR_COLORS = ["bg-emerald-500", "bg-blue-500", "bg-amber-500", "bg-violet-500"];
 
 export default function CPDRecord() {
-  const [filterYear, setFilterYear] = useState("2026");
+  const { user } = useAuth();
+  const currentYear = String(new Date().getFullYear());
+  const [filterYear, setFilterYear] = useState("All");
+
+  const { data: enrolments = [], isLoading: loadingEnrolments } = useQuery({
+    queryKey: ["learner-enrolments", user?.id],
+    queryFn: () =>
+      apiClient.get(`/course-enrolments?userId=${user?.id}`).then((res) => res.data.data || []),
+    enabled: !!user?.id,
+  });
+
+  const { data: certs = [], isLoading: loadingCerts } = useQuery({
+    queryKey: ["learner-certificates", user?.id],
+    queryFn: () =>
+      apiClient.get(`/cpd-certificates?user_id=${user?.id}`).then((res) => res.data.data || []),
+    enabled: !!user?.id,
+  });
+
+  const records = useMemo(() => {
+    const items = [];
+    const seenTitles = new Set();
+
+    certs.forEach((c) => {
+      const titleKey = (c.title || "").trim().toLowerCase();
+      if (titleKey) seenTitles.add(titleKey);
+      const rawDate = c.issue_date || c.created_at;
+      const d = rawDate ? new Date(rawDate) : null;
+      items.push({
+        id: `cert-${c.id}`,
+        title: c.title,
+        type: c.provider ? `Certificate (${c.provider})` : "CPD Certificate",
+        category: c.category || "General",
+        hours: Number(c.cpd_hours) || 0,
+        dateObj: d && !isNaN(d.getTime()) ? d : null,
+        date: d && !isNaN(d.getTime()) ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—",
+        year: d && !isNaN(d.getTime()) ? String(d.getFullYear()) : "",
+      });
+    });
+
+    enrolments
+      .filter((e) => e.status === "COMPLETED" && e.course)
+      .forEach((e) => {
+        const course = e.course;
+        const certTitleKey = (course.certificate_title || "").trim().toLowerCase();
+        const courseTitleKey = (course.title || "").trim().toLowerCase();
+        if ((certTitleKey && seenTitles.has(certTitleKey)) || (courseTitleKey && seenTitles.has(courseTitleKey))) {
+          return;
+        }
+        const hrs =
+          Number(course.cpd_hours) > 0
+            ? Number(course.cpd_hours)
+            : course.duration_minutes > 0
+            ? Number((course.duration_minutes / 60).toFixed(1))
+            : 0;
+        const rawDate = e.completed_date || e.updated_at;
+        const d = rawDate ? new Date(rawDate) : null;
+        items.push({
+          id: `enr-${e.id}`,
+          title: course.title,
+          type: "Online Course",
+          category: course.category || "General",
+          hours: hrs,
+          dateObj: d && !isNaN(d.getTime()) ? d : null,
+          date: d && !isNaN(d.getTime()) ? d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—",
+          year: d && !isNaN(d.getTime()) ? String(d.getFullYear()) : "",
+        });
+      });
+
+    return items.sort((a, b) => (b.dateObj?.getTime() || 0) - (a.dateObj?.getTime() || 0));
+  }, [certs, enrolments]);
+
+  const availableYears = useMemo(() => {
+    const yrs = new Set(records.map((r) => r.year).filter(Boolean));
+    yrs.add(currentYear);
+    return Array.from(yrs).sort((a, b) => Number(b) - Number(a));
+  }, [records, currentYear]);
+
+  const filteredRecords = useMemo(
+    () => records.filter((r) => filterYear === "All" || r.year === filterYear),
+    [records, filterYear]
+  );
+
+  const totalHours = useMemo(
+    () => records.reduce((sum, r) => sum + (Number(r.hours) || 0), 0),
+    [records]
+  );
+
+  const targetHours = 40;
+  const pctComplete = Math.min(100, Math.round((totalHours / targetHours) * 100));
+
+  const categoryBreakdown = useMemo(() => {
+    const map = {};
+    records.forEach((r) => {
+      const cat = r.category || "General";
+      map[cat] = (map[cat] || 0) + (Number(r.hours) || 0);
+    });
+    return Object.entries(map)
+      .map(([name, hours]) => ({ name, hours }))
+      .sort((a, b) => b.hours - a.hours)
+      .slice(0, 4);
+  }, [records]);
+
+  const handleExport = () => {
+    const header = ["Activity Title", "Type", "Category", "Date Completed", "CPD Hours"];
+    const rows = filteredRecords.map((r) => [
+      `"${(r.title || "").replace(/"/g, '""')}"`,
+      `"${(r.type || "").replace(/"/g, '""')}"`,
+      `"${(r.category || "").replace(/"/g, '""')}"`,
+      `"${r.date}"`,
+      r.hours.toFixed(1),
+    ]);
+    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cpd-record-${filterYear.toLowerCase()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loadingEnrolments || loadingCerts) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 text-slate-400">
+        <Loader2 className="w-8 h-8 animate-spin mb-4" />
+        <p>Loading your CPD record...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6 animate-fade-in max-w-[1440px] mx-auto">
-      <PageHeader 
-        title="CPD Record" 
+      <PageHeader
+        title="CPD Record"
         subtitle="Track your Continuing Professional Development hours and activities"
         actions={
-          <button className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors">
+          <button
+            onClick={handleExport}
+            disabled={filteredRecords.length === 0}
+            className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors disabled:opacity-50"
+          >
             <Download size={16} /> Export Record
           </button>
         }
@@ -29,46 +159,43 @@ export default function CPDRecord() {
         <div className="card p-6 bg-gradient-to-br from-blue-600 to-blue-800 text-white border-0">
           <div className="flex items-center gap-2 mb-4 text-blue-100">
             <Clock size={20} />
-            <h3 className="font-semibold text-sm">Total CPD Hours (YTD)</h3>
+            <h3 className="font-semibold text-sm">Total CPD Hours</h3>
           </div>
-          <div className="text-4xl font-heading font-bold">34.5<span className="text-xl font-medium text-blue-200 ml-1">hrs</span></div>
+          <div className="text-4xl font-heading font-bold">
+            {totalHours.toFixed(1)}
+            <span className="text-xl font-medium text-blue-200 ml-1">hrs</span>
+          </div>
           <div className="mt-4 pt-4 border-t border-blue-500/30 flex justify-between text-sm">
-            <span className="text-blue-200">Target: 40 hrs</span>
-            <span className="font-bold text-white">86% Complete</span>
+            <span className="text-blue-200">Target: {targetHours} hrs</span>
+            <span className="font-bold text-white">{pctComplete}% Complete</span>
           </div>
         </div>
-        
+
         <div className="card p-6 md:col-span-2">
           <h3 className="font-semibold text-slate-900 mb-4 text-sm">Hours by Category</h3>
-          <div className="space-y-4">
-            <div>
-              <div className="flex justify-between text-xs font-medium mb-1">
-                <span className="text-slate-600">Health & Safety</span>
-                <span className="text-slate-900">12 hrs</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: '35%' }} />
-              </div>
+          {categoryBreakdown.length === 0 ? (
+            <p className="text-sm text-slate-500 py-6">Complete a course or log CPD certificates to see hours by category.</p>
+          ) : (
+            <div className="space-y-4">
+              {categoryBreakdown.map((cat, idx) => {
+                const widthPct = totalHours > 0 ? Math.max(4, Math.round((cat.hours / totalHours) * 100)) : 0;
+                return (
+                  <div key={cat.name}>
+                    <div className="flex justify-between text-xs font-medium mb-1">
+                      <span className="text-slate-600">{cat.name}</span>
+                      <span className="text-slate-900">{cat.hours.toFixed(1)} hrs</span>
+                    </div>
+                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${BAR_COLORS[idx % BAR_COLORS.length]}`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div>
-              <div className="flex justify-between text-xs font-medium mb-1">
-                <span className="text-slate-600">Safeguarding</span>
-                <span className="text-slate-900">10 hrs</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-blue-500 rounded-full" style={{ width: '28%' }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-xs font-medium mb-1">
-                <span className="text-slate-600">Compliance & Legal</span>
-                <span className="text-slate-900">8 hrs</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-amber-500 rounded-full" style={{ width: '24%' }} />
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -82,14 +209,17 @@ export default function CPDRecord() {
             <div className="flex items-center gap-2 text-sm text-slate-600">
               <Filter size={16} /> Filter by Year:
             </div>
-            <select 
+            <select
               value={filterYear}
               onChange={(e) => setFilterYear(e.target.value)}
               className="h-8 px-2 text-sm bg-slate-50 border border-slate-200 rounded outline-none focus:ring-2 focus:ring-blue-100"
             >
               <option value="All">All Time</option>
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -106,7 +236,7 @@ export default function CPDRecord() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {CPD_HISTORY.filter(h => filterYear === 'All' || h.date.includes(filterYear)).map((h) => (
+              {filteredRecords.map((h) => (
                 <tr key={h.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-4 py-4 font-semibold text-slate-900">{h.title}</td>
                   <td className="px-4 py-4 text-slate-600">{h.type}</td>
@@ -118,16 +248,16 @@ export default function CPDRecord() {
                   <td className="px-4 py-4 text-center text-slate-700">{h.date}</td>
                   <td className="px-4 py-4 text-center font-bold text-blue-600">+{h.hours.toFixed(1)}</td>
                   <td className="px-4 py-4 text-right">
-                    <button className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 transition-colors inline-flex items-center gap-1">
-                      <FileText size={12} /> View
-                    </button>
+                    <span className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 border border-emerald-200 rounded text-emerald-700 inline-flex items-center gap-1">
+                      <FileText size={12} /> Verified
+                    </span>
                   </td>
                 </tr>
               ))}
-              {CPD_HISTORY.filter(h => filterYear === 'All' || h.date.includes(filterYear)).length === 0 && (
+              {filteredRecords.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                    No records found for the selected year.
+                    No CPD records found for the selected period.
                   </td>
                 </tr>
               )}

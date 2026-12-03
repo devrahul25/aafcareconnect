@@ -20,6 +20,10 @@ export class EnrolmentsRepository {
                         level: true,
                         duration_minutes: true,
                         thumbnail_url: true,
+                        cpd_hours: true,
+                        certificate_enabled: true,
+                        certificate_title: true,
+                        expiry_months: true,
                     },
                 },
                 user: {

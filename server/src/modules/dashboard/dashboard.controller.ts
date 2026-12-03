@@ -128,7 +128,7 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
         where: { organization_id: orgId },
         include: { 
           user: { select: { id: true, full_name: true, email: true } },
-          course: { select: { id: true, title: true, category: true } }
+          course: { select: { id: true, title: true, certificate_title: true, category: true, cpd_hours: true, duration_minutes: true } }
         },
         orderBy: { updated_at: 'desc' }
       }),
@@ -155,7 +155,7 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
     let expired = 0;
 
     certificates.forEach(c => {
-      totalCpdHours += (c.cpd_hours || 0);
+      totalCpdHours += (Number(c.cpd_hours) || 0);
       if (c.expiry_date) {
         if (c.expiry_date < now || c.status === 'EXPIRED') {
            expired++;
@@ -165,6 +165,25 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
         }
       }
     });
+
+    // Include CPD hours from completed courses that do not yet have a matching CPDCertificate
+    const certKeysByUser = new Set(
+      certificates.map(c => `${c.user_id}:${(c.title || '').trim().toLowerCase()}`)
+    );
+    enrolments.forEach(e => {
+      if (e.status !== 'COMPLETED' || !e.course) return;
+      const certTitleKey = `${e.user_id}:${(e.course.certificate_title || '').trim().toLowerCase()}`;
+      const courseTitleKey = `${e.user_id}:${(e.course.title || '').trim().toLowerCase()}`;
+      if (certKeysByUser.has(certTitleKey) || certKeysByUser.has(courseTitleKey)) return;
+      const hrs =
+        Number(e.course.cpd_hours) > 0
+          ? Number(e.course.cpd_hours)
+          : e.course.duration_minutes && e.course.duration_minutes > 0
+          ? Number((e.course.duration_minutes / 60).toFixed(1))
+          : 0;
+      totalCpdHours += hrs;
+    });
+    totalCpdHours = Number(totalCpdHours.toFixed(1));
 
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     
