@@ -31,7 +31,7 @@ export default function CoursePlayer() {
         description: errorMsg,
         variant: "destructive"
       });
-      navigate('/learning-hub/my-learning');
+      navigate('/learner/learning');
     }
   });
 

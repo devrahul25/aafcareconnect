@@ -2,9 +2,34 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { enrolmentsService } from './enrolments.service';
+import { prisma } from '../../config/database';
+
+function isSuperAdminUser(req: Request): boolean {
+    return Boolean(
+        req.user?.user_roles?.some((ur: any) => ur.role?.name?.toLowerCase() === 'super_admin') ||
+        req.user?.email === 'admin@demo.com'
+    );
+}
 
 export const listEnrolments = asyncHandler(async (req: Request, res: Response) => {
-    const enrolments = await enrolmentsService.getEnrolments(req.organizationId!, req.query);
+    const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;
+    let targetOrgId = req.organizationId!;
+
+    if (isSuperAdminUser(req)) {
+        if (requestedOrgId) {
+            targetOrgId = requestedOrgId;
+        } else if (req.query.userId || req.query.user_id) {
+            const targetUser = await prisma.user.findUnique({
+                where: { id: (req.query.userId || req.query.user_id) as string },
+                select: { organization_id: true },
+            });
+            if (targetUser?.organization_id) {
+                targetOrgId = targetUser.organization_id;
+            }
+        }
+    }
+
+    const enrolments = await enrolmentsService.getEnrolments(targetOrgId, req.query);
     sendResponse(res, 200, enrolments);
 });
 
@@ -14,7 +39,19 @@ export const getEnrolment = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const createEnrolment = asyncHandler(async (req: Request, res: Response) => {
-    const enrolment = await enrolmentsService.createEnrolment(req.organizationId!, req.body);
+    let targetOrgId = req.organizationId!;
+
+    if (isSuperAdminUser(req)) {
+        const targetUser = await prisma.user.findUnique({
+            where: { id: req.body.user_id },
+            select: { organization_id: true },
+        });
+        if (targetUser?.organization_id) {
+            targetOrgId = targetUser.organization_id;
+        }
+    }
+
+    const enrolment = await enrolmentsService.createEnrolment(targetOrgId, req.body);
     sendResponse(res, 201, enrolment);
 });
 

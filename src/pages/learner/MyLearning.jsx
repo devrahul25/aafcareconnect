@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import { Link } from "react-router-dom";
 import { Play, CheckCircle2, Clock, BookOpen, Loader2 } from "lucide-react";
@@ -9,6 +9,7 @@ import { apiClient } from "@/api/apiClient";
 export default function MyLearning() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("inProgress");
+  const didAutoSelectTab = useRef(false);
 
   const { data: enrolments = [], isLoading } = useQuery({
     queryKey: ['course-enrolments', user?.id],
@@ -21,6 +22,17 @@ export default function MyLearning() {
     assigned: enrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED' || !e.status), // Fallback
     completed: enrolments.filter(e => e.status === 'COMPLETED')
   };
+
+  useEffect(() => {
+    if (!isLoading && !didAutoSelectTab.current && enrolments.length > 0) {
+      didAutoSelectTab.current = true;
+      if (COURSES.inProgress.length === 0 && COURSES.assigned.length > 0) {
+        setActiveTab("assigned");
+      } else if (COURSES.inProgress.length === 0 && COURSES.assigned.length === 0 && COURSES.completed.length > 0) {
+        setActiveTab("completed");
+      }
+    }
+  }, [isLoading, enrolments.length, COURSES.inProgress.length, COURSES.assigned.length, COURSES.completed.length]);
 
   if (isLoading) {
     return (

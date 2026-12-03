@@ -1,9 +1,10 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import * as controller from './enrolments.controller';
 import * as validator from './enrolments.validator';
 import { validate } from '../../middleware/validate';
-import { requireAuth } from '../auth/auth.middleware';
+import { requireAuth, AuthenticatedRequest } from '../auth/auth.middleware';
 import { requirePermission } from '../auth/authorization.middleware';
+import { authorizationService } from '../auth/authorization.service';
 import { tenantContext } from '../../middleware/tenantContext';
 
 const router = Router();
@@ -11,11 +12,44 @@ const router = Router();
 // Apply common middlewares
 router.use(requireAuth, tenantContext);
 
+// Allow users to read their own enrolments; otherwise enforce courses:read
+const requireReadOwnOrCourses = async (req: Request, res: Response, next: NextFunction) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const requestedUserId = (req.query.userId || req.query.user_id) as string | undefined;
+    if (requestedUserId && requestedUserId === authReq.user?.id) {
+        return next();
+    }
+    const allowed = await authorizationService.can(authReq, 'courses', 'read');
+    if (allowed) {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        error: 'Forbidden: Insufficient permissions for courses:read',
+        code: 'AUTH_FORBIDDEN',
+    });
+};
+
+// Allow course assignment for users with courses:create OR learners:update
+const requireAssignCoursePermission = async (req: Request, res: Response, next: NextFunction) => {
+    const authReq = req as unknown as AuthenticatedRequest;
+    const canCreateCourse = await authorizationService.can(authReq, 'courses', 'create');
+    const canUpdateLearners = await authorizationService.can(authReq, 'learners', 'update');
+    if (canCreateCourse || canUpdateLearners) {
+        return next();
+    }
+    return res.status(403).json({
+        success: false,
+        error: 'Forbidden: Insufficient permissions for courses:create',
+        code: 'AUTH_FORBIDDEN',
+    });
+};
+
 // Enrolment Routes
-router.get('/', requirePermission('courses', 'read'), controller.listEnrolments);
-router.get('/stats', requirePermission('courses', 'read'), controller.getStats);
+router.get('/', requireReadOwnOrCourses, controller.listEnrolments);
+router.get('/stats', requireReadOwnOrCourses, controller.getStats);
 router.get('/:id', requirePermission('courses', 'read'), controller.getEnrolment);
-router.post('/', requirePermission('courses', 'create'), validate(validator.createEnrolmentSchema), controller.createEnrolment);
+router.post('/', requireAssignCoursePermission, validate(validator.createEnrolmentSchema), controller.createEnrolment);
 router.patch('/:id', requirePermission('courses', 'update'), validate(validator.updateEnrolmentSchema), controller.updateEnrolment);
 router.delete('/:id', requirePermission('courses', 'delete'), controller.deleteEnrolment);
 

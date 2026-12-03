@@ -2,10 +2,10 @@ import { X, Mail, Shield, Award, BookOpen, TrendingUp, Send, Download, ExternalL
 import { Link } from "react-router-dom";
 import { getProfessionalLevel, fmt, daysUntil } from "@/lib/platformStore";
 import AuditLog from "@/components/admin/AuditLog";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
-import toast from "react-hot-toast";
+import { toast } from "@/components/ui/use-toast";
 
 const RISK_CFG = {
   low:    { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", label: "Low Risk"    },
@@ -22,12 +22,13 @@ const ROLE_LABELS = {
   trainer: "Trainer", responsible_individual: "Resp. Individual",
 };
 
-export default function UserDrawerEnhanced({ user, onClose }) {
+export default function UserDrawerEnhanced({ user, orgId, onClose }) {
   const [innerTab, setInnerTab] = useState("overview");
 
   const queryClient = useQueryClient();
   const [isAssigning, setIsAssigning] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [assignError, setAssignError] = useState("");
 
   const { data: certs = [] } = useQuery({
     queryKey: ['compliance-records', user?.id],
@@ -36,26 +37,50 @@ export default function UserDrawerEnhanced({ user, onClose }) {
   });
 
   const { data: enrolments = [], refetch: refetchEnrolments } = useQuery({
-    queryKey: ['course-enrolments', user?.id],
-    queryFn: () => apiClient.get(`/course-enrolments?userId=${user.id}`).then(res => res.data.data || []),
+    queryKey: ['course-enrolments', user?.id, orgId || 'current'],
+    queryFn: () => {
+      const params = { userId: user.id };
+      if (orgId) params.organization_id = orgId;
+      return apiClient.get('/course-enrolments', { params }).then(res => res.data.data || []);
+    },
     enabled: !!user?.id
   });
 
   const { data: allCourses = [] } = useQuery({
-    queryKey: ['courses'],
-    queryFn: () => apiClient.get('/courses').then(res => res.data.data || [])
+    queryKey: ['courses', orgId || 'current'],
+    queryFn: () => {
+      const params = orgId ? { organization_id: orgId } : {};
+      return apiClient.get('/courses', { params }).then(res => res.data.data || []);
+    }
   });
 
+  const availableCourses = useMemo(() => {
+    const enrolledIds = new Set(enrolments.map(e => e.course_id || e.course?.id));
+    return allCourses.filter(c => !enrolledIds.has(c.id));
+  }, [allCourses, enrolments]);
+
   const assignCourseMutation = useMutation({
-    mutationFn: (courseId) => apiClient.post('/course-enrolments', { user_id: user.id, course_id: courseId }),
+    mutationFn: (courseId) => {
+      const payload = { user_id: user.id, course_id: courseId };
+      if (orgId) payload.organization_id = orgId;
+      return apiClient.post('/course-enrolments', payload);
+    },
     onSuccess: () => {
-      toast.success("Course assigned successfully");
+      toast({ title: "Course Assigned", description: "Course assigned to learner successfully." });
+      setAssignError("");
+      setSelectedCourseId("");
       setIsAssigning(false);
       refetchEnrolments();
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (err) => {
-      toast.error(err.response?.data?.error || "Failed to assign course");
+      const errData = err.response?.data?.error;
+      const msg =
+        (typeof errData === 'object' ? errData?.message : errData) ||
+        err.message ||
+        "Failed to assign course";
+      setAssignError(msg);
+      toast({ title: "Assignment Failed", description: msg, variant: "destructive" });
     }
   });
 
@@ -63,6 +88,7 @@ export default function UserDrawerEnhanced({ user, onClose }) {
 
   const handleAssignCourse = () => {
     if (!selectedCourseId) return;
+    setAssignError("");
     assignCourseMutation.mutate(selectedCourseId);
   };
 
@@ -185,23 +211,39 @@ export default function UserDrawerEnhanced({ user, onClose }) {
               {isAssigning && (
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
                   <p className="text-xs font-bold text-slate-700 mb-2">Select a course to assign:</p>
-                  <select 
-                    className="w-full text-sm border-slate-200 rounded-lg mb-3 p-2 focus:ring-blue-500 focus:border-blue-500"
-                    value={selectedCourseId}
-                    onChange={e => setSelectedCourseId(e.target.value)}
-                  >
-                    <option value="">-- Choose Course --</option>
-                    {allCourses.map(c => (
-                      <option key={c.id} value={c.id}>{c.title}</option>
-                    ))}
-                  </select>
-                  <button 
-                    onClick={handleAssignCourse}
-                    disabled={!selectedCourseId || assignCourseMutation.isPending}
-                    className="w-full h-8 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {assignCourseMutation.isPending ? 'Assigning...' : 'Assign Course'}
-                  </button>
+                  {availableCourses.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-2">
+                      {allCourses.length === 0
+                        ? "No courses available in this organisation."
+                        : "All available courses are already assigned to this learner."}
+                    </p>
+                  ) : (
+                    <>
+                      <select 
+                        className="w-full text-sm border-slate-200 rounded-lg mb-3 p-2 bg-white focus:ring-blue-500 focus:border-blue-500"
+                        value={selectedCourseId}
+                        onChange={e => {
+                          setSelectedCourseId(e.target.value);
+                          if (assignError) setAssignError("");
+                        }}
+                      >
+                        <option value="">-- Choose Course --</option>
+                        {availableCourses.map(c => (
+                          <option key={c.id} value={c.id}>{c.title}</option>
+                        ))}
+                      </select>
+                      {assignError && (
+                        <p className="text-xs text-red-600 mb-2 font-medium">{assignError}</p>
+                      )}
+                      <button 
+                        onClick={handleAssignCourse}
+                        disabled={!selectedCourseId || assignCourseMutation.isPending}
+                        className="w-full h-8 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {assignCourseMutation.isPending ? 'Assigning...' : 'Assign Course'}
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
 

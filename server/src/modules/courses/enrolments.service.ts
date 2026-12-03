@@ -1,5 +1,6 @@
 import { enrolmentsRepository } from './enrolments.repository';
 import { AppError } from '../../shared/errors/AppError';
+import { prisma } from '../../config/database';
 
 export class EnrolmentsService {
     async getEnrolments(organizationId: string, query?: any) {
@@ -15,6 +16,19 @@ export class EnrolmentsService {
     }
 
     async createEnrolment(organizationId: string, data: any) {
+        // Ensure both user and course exist and belong to the target organization
+        const [targetUser, targetCourse] = await Promise.all([
+            prisma.user.findFirst({ where: { id: data.user_id, organization_id: organizationId, deleted_at: null } }),
+            prisma.course.findFirst({ where: { id: data.course_id, organization_id: organizationId, deleted_at: null } }),
+        ]);
+
+        if (!targetUser) {
+            throw new AppError('Learner not found in this organization', 404, 'NOT_FOUND');
+        }
+        if (!targetCourse) {
+            throw new AppError('Course not found in this organization', 404, 'NOT_FOUND');
+        }
+
         // Check if already enrolled
         const existing = await enrolmentsRepository.findByUserAndCourse(
             organizationId,

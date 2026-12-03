@@ -147,6 +147,7 @@ export default function Learners({ orgId }) {
       {selectedLearner && (
         <UserDrawerEnhanced 
           user={selectedLearner} 
+          orgId={orgId}
           onClose={() => setSelectedLearner(null)} 
         />
       )}

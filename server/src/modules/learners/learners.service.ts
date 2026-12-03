@@ -66,10 +66,34 @@ export class LearnersService {
         }
       });
 
-      // 2. Assign Learner Role
-      let role = await tx.role.findFirst({ where: { name: 'learner', organization_id: data.organization_id } });
+      // 2. Assign Learner Role (and ensure baseline learner permissions exist)
+      let role = await tx.role.findFirst({
+        where: { name: 'learner', organization_id: data.organization_id },
+        include: { permissions: true },
+      });
       if (!role) {
-        role = await tx.role.create({ data: { name: 'learner', description: 'Learner', organization_id: data.organization_id } });
+        role = await tx.role.create({
+          data: { name: 'learner', description: 'Learner', organization_id: data.organization_id },
+          include: { permissions: true },
+        });
+      }
+      if (role.permissions.length === 0) {
+        const baselinePerms = [
+          { resource: 'courses', action: 'read' },
+          { resource: 'compliance', action: 'read' },
+          { resource: 'storage', action: 'read' },
+        ];
+        for (const p of baselinePerms) {
+          const perm = await tx.permission.upsert({
+            where: { resource_action: { resource: p.resource, action: p.action } },
+            update: {},
+            create: { resource: p.resource, action: p.action, description: `${p.action} ${p.resource}` },
+          });
+          await tx.rolePermission.createMany({
+            data: [{ role_id: role.id, permission_id: perm.id }],
+            skipDuplicates: true,
+          });
+        }
       }
       await tx.userRole.create({
         data: { user_id: user.id, role_id: role.id }
@@ -95,9 +119,10 @@ export class LearnersService {
         }
       });
 
-      // 4. Create Course Enrolments
+      // 4. Create Course Enrolments (deduplicated)
       if (data.assigned_course_ids && data.assigned_course_ids.length > 0) {
-        for (const courseId of data.assigned_course_ids) {
+        const uniqueCourseIds = Array.from(new Set(data.assigned_course_ids));
+        for (const courseId of uniqueCourseIds) {
           await tx.courseEnrolment.create({
             data: {
               organization_id: data.organization_id,
