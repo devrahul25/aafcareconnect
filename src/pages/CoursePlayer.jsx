@@ -269,8 +269,19 @@ export default function CoursePlayer() {
         <CertificateScreen
           course={transformedCourse}
           learnerName={learnerName}
-          organisationName={enrolmentData?.organization?.name || user?.organization?.name || "CareConnect Demo Authority"}
-          organisationLogo={enrolmentData?.organization?.certificate_logo_url || enrolmentData?.organization?.logo_url || user?.organization?.certificate_logo_url || user?.organization?.logo_url}
+          organisationName={
+            enrolmentData?.course?.organization?.name ||
+            enrolmentData?.organization?.name ||
+            user?.organization?.name
+          }
+          organisationLogo={
+            enrolmentData?.course?.organization?.certificate_logo_url ||
+            enrolmentData?.course?.organization?.logo_url ||
+            enrolmentData?.organization?.certificate_logo_url ||
+            enrolmentData?.organization?.logo_url ||
+            user?.organization?.certificate_logo_url ||
+            user?.organization?.logo_url
+          }
         />
       );
       return (

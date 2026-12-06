@@ -1,14 +1,35 @@
 import { useState, useEffect, useRef } from "react";
 import { Award, Download, CheckCircle2, BookOpen, Clock, Loader2 } from "lucide-react";
 import confetti from "canvas-confetti";
-import CertificateTemplate, { formatCertDate } from "./CertificateTemplate";
+import CertificateTemplate from "./CertificateTemplate";
 import { downloadCertificateFromElement } from "@/lib/certificatePdf";
+import { useAuth } from "@/lib/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/api/apiClient";
 
 export default function CertificateScreen({ course, learnerName, organisationName, organisationLogo }) {
+  const { user } = useAuth();
   const [downloading, setDownloading] = useState(false);
-  const certRef = useRef(null);
+  const certIdRef = useRef(course?.cert_id || `AAF-ORG-2026-${Math.floor(100000 + Math.random() * 900000)}`);
 
-  const certId = course?.cert_id || `AAF-ORG-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+  const { data: orgRes } = useQuery({
+    queryKey: ["organization", user?.organization_id],
+    queryFn: () => apiClient.get(`/organizations/${user?.organization_id}`).then((res) => res.data),
+    enabled: !!user?.organization_id && (!organisationName || !organisationLogo),
+  });
+
+  const org = orgRes?.data || {};
+  const effectiveOrgName = organisationName || org.name || "AAF CareConnect";
+  const effectiveOrgLogo = organisationLogo || org.certificate_logo_url || org.logo_url || null;
+  const earnedCpd =
+    Number(course?.cpd_hours) > 0
+      ? Number(course.cpd_hours)
+      : course?.duration_minutes > 0
+      ? Number((course.duration_minutes / 60).toFixed(1))
+      : 0;
+  const validityLabel = course?.expiry_months
+    ? `${course.expiry_months} months from issue`
+    : "2 years from issue";
 
   useEffect(() => {
     confetti({ particleCount: 140, spread: 90, origin: { y: 0.45 }, colors: ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6"] });
@@ -19,7 +40,8 @@ export default function CertificateScreen({ course, learnerName, organisationNam
   const handleDownload = async () => {
     if (downloading) return;
     setDownloading(true);
-    await downloadCertificateFromElement("learner-course-certificate", `Certificate - ${course?.title || 'Completion'}.pdf`);
+    const safeTitle = String(course?.title || "Completion").replace(/[\\/:*?"<>|]/g, "-");
+    await downloadCertificateFromElement("learner-course-certificate", `Certificate - ${safeTitle}.pdf`);
     setDownloading(false);
   };
 
@@ -32,24 +54,25 @@ export default function CertificateScreen({ course, learnerName, organisationNam
           </div>
           <h2 className="font-heading font-bold text-2xl text-slate-900 mb-1">Congratulations!</h2>
           <p className="text-slate-500 text-sm mb-6">
-            You've completed <span className="font-semibold text-slate-900">{course?.title}</span> and earned a certificate worth <span className="font-bold text-emerald-600">{course?.cpd_hours || 2} CPD hours</span>.
+            You've completed <span className="font-semibold text-slate-900">{course?.title}</span> and earned a certificate worth{" "}
+            <span className="font-bold text-emerald-600">{earnedCpd} CPD {earnedCpd === 1 ? "hour" : "hours"}</span>.
           </p>
 
           {/* High-Fidelity Certificate Preview Card */}
-          <div className="flex justify-center mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-2">
-            <div className="overflow-x-auto max-w-full">
-              <div style={{ width: "1050px", transform: "scale(0.72)", transformOrigin: "top center", height: "540px" }}>
+          <div className="flex justify-center mb-6 overflow-x-auto rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-4">
+            <div style={{ width: "756px", height: "535px", position: "relative", flexShrink: 0 }}>
+              <div style={{ width: "1050px", height: "742px", transform: "scale(0.72)", transformOrigin: "top left" }}>
                 <CertificateTemplate
                   id="learner-course-certificate"
-                  learnerName={learnerName || "Jane Smith"}
-                  courseTitle={course?.title || "Safeguarding Children"}
-                  organisationName={organisationName || "CareConnect Demo Authority"}
-                  organisationLogo={organisationLogo}
+                  learnerName={learnerName || "Learner"}
+                  courseTitle={course?.title || "Training Course"}
+                  organisationName={effectiveOrgName}
+                  organisationLogo={effectiveOrgLogo}
                   issueDate={new Date()}
-                  level={course?.level || "Advanced"}
-                  category={course?.category || "Mandatory"}
-                  cpdHours={course?.cpd_hours || 2}
-                  certNumber={certId}
+                  level={course?.level || "Foundation"}
+                  category={course?.category || "General"}
+                  cpdHours={earnedCpd}
+                  certNumber={certIdRef.current}
                 />
               </div>
             </div>
@@ -60,7 +83,7 @@ export default function CertificateScreen({ course, learnerName, organisationNam
             <div className="bg-emerald-50 rounded-xl p-3">
               <CheckCircle2 size={16} className="text-emerald-600 mx-auto mb-1" />
               <p className="text-xs font-semibold text-emerald-700">CPD Hours Added</p>
-              <p className="text-[10px] text-emerald-600">{course?.cpd_hours || 2} hours</p>
+              <p className="text-[10px] text-emerald-600">{earnedCpd} {earnedCpd === 1 ? "hour" : "hours"}</p>
             </div>
             <div className="bg-blue-50 rounded-xl p-3">
               <BookOpen size={16} className="text-blue-600 mx-auto mb-1" />
@@ -70,7 +93,7 @@ export default function CertificateScreen({ course, learnerName, organisationNam
             <div className="bg-violet-50 rounded-xl p-3">
               <Clock size={16} className="text-violet-600 mx-auto mb-1" />
               <p className="text-xs font-semibold text-violet-700">Valid Until</p>
-              <p className="text-[10px] text-violet-600">2 years from issue</p>
+              <p className="text-[10px] text-violet-600">{validityLabel}</p>
             </div>
           </div>
 

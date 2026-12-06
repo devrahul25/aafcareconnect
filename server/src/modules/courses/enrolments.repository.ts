@@ -135,6 +135,14 @@ export class EnrolmentsRepository {
                 module_progress: true,
                 course: {
                     include: {
+                        organization: {
+                            select: {
+                                id: true,
+                                name: true,
+                                logo_url: true,
+                                certificate_logo_url: true,
+                            },
+                        },
                         sections: {
                             orderBy: { sort_order: 'asc' },
                             include: {

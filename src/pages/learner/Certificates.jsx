@@ -80,6 +80,7 @@ export default function Certificates() {
           expiry: expiryDate,
           status: expiryDate && new Date(expiryDate) < new Date() ? "expired" : "valid",
           hours,
+          level: course.level,
           category: course.category || "General",
           verified: true,
         });

@@ -29,7 +29,7 @@ export default function CertificateViewer({ cert, onClose }) {
 
   const org = orgData?.data || user?.organization || {};
   const effectiveOrgLogo = cert?.organisationLogo || cert?.certificate_logo_url || cert?.logo_url || org?.certificate_logo_url || org?.logo_url || null;
-  const effectiveOrgName = cert?.provider && cert.provider !== "CareConnect Demo Authority" ? cert.provider : (org?.name || cert?.provider || "CareConnect Demo Authority");
+  const effectiveOrgName = cert?.provider && cert.provider !== "CareConnect Demo Authority" ? cert.provider : (org?.name || cert?.provider || "AAF CareConnect");
 
   useEffect(() => {
     if (cert.status === "valid") {
@@ -60,19 +60,19 @@ export default function CertificateViewer({ cert, onClose }) {
         {/* Certificate body */}
         <div className="p-6 overflow-y-auto flex-1">
           {/* High-Fidelity Certificate Preview */}
-          <div className="flex justify-center mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-2">
-            <div className="overflow-x-auto max-w-full">
-              <div style={{ width: "1050px", transform: "scale(0.72)", transformOrigin: "top center", height: "540px" }}>
+          <div className="flex justify-center mb-6 overflow-x-auto rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-4">
+            <div style={{ width: "756px", height: "535px", position: "relative", flexShrink: 0 }}>
+              <div style={{ width: "1050px", height: "742px", transform: "scale(0.72)", transformOrigin: "top left" }}>
                 <CertificateTemplate
                   id={`viewer-cert-${cert.certId || 'doc'}`}
-                  learnerName={cert.person || "Jane Smith"}
-                  courseTitle={cert.title || "Safeguarding Children"}
+                  learnerName={cert.person || "Learner"}
+                  courseTitle={cert.title || "Training Course"}
                   organisationName={effectiveOrgName}
                   organisationLogo={effectiveOrgLogo}
                   issueDate={cert.issued}
-                  level="Advanced"
-                  category={cert.category || "Mandatory"}
-                  cpdHours={cert.hours || 2}
+                  level={cert.level || "Foundation"}
+                  category={cert.category || "General"}
+                  cpdHours={cert.hours ?? 0}
                   certNumber={cert.certId || "AAF-ORG-2026-001245"}
                 />
               </div>
