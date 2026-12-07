@@ -22,7 +22,9 @@ export class CoursesService {
   async updateCourse(organizationId: string | null, id: string, data: any, userId?: string) {
     // Ensure course exists
     await this.getCourseById(organizationId, id);
-    return coursesRepository.update(organizationId, id, data, userId);
+    const updated = await coursesRepository.update(organizationId, id, data, userId);
+    await this.syncIfTemplate(organizationId, id);
+    return updated;
   }
 
   async deleteCourse(organizationId: string | null, id: string) {
@@ -46,86 +48,118 @@ export class CoursesService {
 
   async addSection(organizationId: string | null, courseId: string, data: any) {
     await this.getCourseById(organizationId, courseId);
-    return coursesRepository.createSection(organizationId, courseId, data);
+    const created = await coursesRepository.createSection(organizationId, courseId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return created;
   }
 
   async updateSection(organizationId: string | null, courseId: string, sectionId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.updateSection(organizationId, sectionId, data);
+    const updated = await coursesRepository.updateSection(organizationId, sectionId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return updated;
   }
 
   async deleteSection(organizationId: string | null, courseId: string, sectionId: string) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.deleteSection(organizationId, sectionId);
+    const deleted = await coursesRepository.deleteSection(organizationId, sectionId);
+    await this.syncIfTemplate(organizationId, courseId);
+    return deleted;
   }
 
   async reorderSections(organizationId: string | null, courseId: string, sectionOrders: { id: string; sort_order: number }[]) {
     await this.getCourseById(organizationId, courseId);
-    return coursesRepository.reorderSections(organizationId, courseId, sectionOrders);
+    const reordered = await coursesRepository.reorderSections(organizationId, courseId, sectionOrders);
+    await this.syncIfTemplate(organizationId, courseId);
+    return reordered;
   }
 
   // Videos
   async addVideoToSection(organizationId: string | null, courseId: string, sectionId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.createVideo(organizationId, sectionId, data);
+    const created = await coursesRepository.createVideo(organizationId, sectionId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return created;
   }
 
   async updateVideo(organizationId: string | null, courseId: string, sectionId: string, videoId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.updateVideo(organizationId, videoId, data);
+    const updated = await coursesRepository.updateVideo(organizationId, videoId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return updated;
   }
 
   async deleteVideo(organizationId: string | null, courseId: string, sectionId: string, videoId: string) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.deleteVideo(organizationId, videoId);
+    const deleted = await coursesRepository.deleteVideo(organizationId, videoId);
+    await this.syncIfTemplate(organizationId, courseId);
+    return deleted;
   }
 
   // Documents
   async addDocumentToSection(organizationId: string | null, courseId: string, sectionId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.createDocument(organizationId, sectionId, data);
+    const created = await coursesRepository.createDocument(organizationId, sectionId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return created;
   }
 
   async updateDocument(organizationId: string | null, courseId: string, sectionId: string, documentId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.updateDocument(organizationId, documentId, data);
+    const updated = await coursesRepository.updateDocument(organizationId, documentId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return updated;
   }
 
   async deleteDocument(organizationId: string | null, courseId: string, sectionId: string, documentId: string) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.deleteDocument(organizationId, documentId);
+    const deleted = await coursesRepository.deleteDocument(organizationId, documentId);
+    await this.syncIfTemplate(organizationId, courseId);
+    return deleted;
   }
 
   // Rich Text
   async addRichTextToSection(organizationId: string | null, courseId: string, sectionId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.createRichText(organizationId, sectionId, data);
+    const created = await coursesRepository.createRichText(organizationId, sectionId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return created;
   }
 
   async updateRichText(organizationId: string | null, courseId: string, sectionId: string, richTextId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.updateRichText(organizationId, richTextId, data);
+    const updated = await coursesRepository.updateRichText(organizationId, richTextId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return updated;
   }
 
   async deleteRichText(organizationId: string | null, courseId: string, sectionId: string, richTextId: string) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.deleteRichText(organizationId, richTextId);
+    const deleted = await coursesRepository.deleteRichText(organizationId, richTextId);
+    await this.syncIfTemplate(organizationId, courseId);
+    return deleted;
   }
 
   // Quizzes
   async addQuizToSection(organizationId: string | null, courseId: string, sectionId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.createQuiz(organizationId, sectionId, data);
+    const created = await coursesRepository.createQuiz(organizationId, sectionId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return created;
   }
 
   async updateQuiz(organizationId: string | null, courseId: string, sectionId: string, quizId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.updateQuiz(organizationId, quizId, data);
+    const updated = await coursesRepository.updateQuiz(organizationId, quizId, data);
+    await this.syncIfTemplate(organizationId, courseId);
+    return updated;
   }
 
   async deleteQuiz(organizationId: string | null, courseId: string, sectionId: string, quizId: string) {
     await this.verifySectionExists(organizationId, courseId, sectionId);
-    return coursesRepository.deleteQuiz(organizationId, quizId);
+    const deleted = await coursesRepository.deleteQuiz(organizationId, quizId);
+    await this.syncIfTemplate(organizationId, courseId);
+    return deleted;
   }
 
   async getQuizById(organizationId: string | null, quizId: string) {
@@ -138,34 +172,51 @@ export class CoursesService {
 
   // Quiz Questions
   async addQuizQuestion(organizationId: string | null, quizId: string, data: any) {
-    await this.getQuizById(organizationId, quizId);
-    return coursesRepository.createQuizQuestion(organizationId, quizId, data);
+    const quiz = await this.getQuizById(organizationId, quizId);
+    const created = await coursesRepository.createQuizQuestion(organizationId, quizId, data);
+    await this.syncIfTemplate(organizationId, (quiz as any).section?.course_id);
+    return created;
   }
 
   async updateQuizQuestion(organizationId: string | null, quizId: string, questionId: string, data: any) {
-    await this.getQuizById(organizationId, quizId);
-    return coursesRepository.updateQuizQuestion(organizationId, questionId, data);
+    const quiz = await this.getQuizById(organizationId, quizId);
+    const updated = await coursesRepository.updateQuizQuestion(organizationId, questionId, data);
+    await this.syncIfTemplate(organizationId, (quiz as any).section?.course_id);
+    return updated;
   }
 
   async deleteQuizQuestion(organizationId: string | null, quizId: string, questionId: string) {
-    await this.getQuizById(organizationId, quizId);
-    return coursesRepository.deleteQuizQuestion(organizationId, questionId);
+    const quiz = await this.getQuizById(organizationId, quizId);
+    const deleted = await coursesRepository.deleteQuizQuestion(organizationId, questionId);
+    await this.syncIfTemplate(organizationId, (quiz as any).section?.course_id);
+    return deleted;
   }
 
   // Quiz Answers
   async addQuizAnswer(organizationId: string | null, quizId: string, questionId: string, data: any) {
-    await this.getQuizById(organizationId, quizId);
-    return coursesRepository.createQuizAnswer(organizationId, questionId, data);
+    const quiz = await this.getQuizById(organizationId, quizId);
+    const created = await coursesRepository.createQuizAnswer(organizationId, questionId, data);
+    await this.syncIfTemplate(organizationId, (quiz as any).section?.course_id);
+    return created;
   }
 
   async updateQuizAnswer(organizationId: string | null, quizId: string, questionId: string, answerId: string, data: any) {
-    await this.getQuizById(organizationId, quizId);
-    return coursesRepository.updateQuizAnswer(organizationId, answerId, data);
+    const quiz = await this.getQuizById(organizationId, quizId);
+    const updated = await coursesRepository.updateQuizAnswer(organizationId, answerId, data);
+    await this.syncIfTemplate(organizationId, (quiz as any).section?.course_id);
+    return updated;
   }
 
   async deleteQuizAnswer(organizationId: string | null, quizId: string, questionId: string, answerId: string) {
-    await this.getQuizById(organizationId, quizId);
-    return coursesRepository.deleteQuizAnswer(organizationId, answerId);
+    const quiz = await this.getQuizById(organizationId, quizId);
+    const deleted = await coursesRepository.deleteQuizAnswer(organizationId, answerId);
+    await this.syncIfTemplate(organizationId, (quiz as any).section?.course_id);
+    return deleted;
+  }
+
+  private async syncIfTemplate(organizationId: string | null, courseId?: string) {
+    if (organizationId !== null || !courseId) return;
+    await coursesRepository.syncTemplateToOrgCourses(courseId);
   }
 
   private async verifySectionExists(organizationId: string | null, courseId: string, sectionId: string) {

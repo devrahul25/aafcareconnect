@@ -1,4 +1,5 @@
 import { enrolmentsRepository } from './enrolments.repository';
+import { coursesRepository } from './courses.repository';
 import { AppError } from '../../shared/errors/AppError';
 import { prisma } from '../../config/database';
 
@@ -137,7 +138,7 @@ export class EnrolmentsService {
     }
 
     async getLearnerCourse(organizationId: string, userId: string, courseId: string) {
-        const enrolment = await enrolmentsRepository.getLearnerCourse(organizationId, userId, courseId);
+        let enrolment = await enrolmentsRepository.getLearnerCourse(organizationId, userId, courseId);
         if (!enrolment) {
             throw new AppError('Forbidden: You do not have an active enrolment for this course', 403, 'AUTH_FORBIDDEN');
         }
@@ -146,6 +147,15 @@ export class EnrolmentsService {
         if (enrolment.status === 'FAILED') {
              throw new AppError('Forbidden: Your enrolment for this course is inactive or failed', 403, 'AUTH_FORBIDDEN');
         }
+
+        if (enrolment.course?.parent_template_id) {
+            const didSync = await coursesRepository.syncCourseFromParentTemplateIfStale(enrolment.course);
+            if (didSync) {
+                const refreshed = await enrolmentsRepository.getLearnerCourse(organizationId, userId, courseId);
+                if (refreshed) enrolment = refreshed;
+            }
+        }
+
         return enrolment;
     }
 
