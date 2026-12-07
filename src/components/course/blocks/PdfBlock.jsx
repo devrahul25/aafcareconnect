@@ -82,6 +82,7 @@ export default function PdfBlock({
   title,
   isCompleted = false,
   requireFullScroll = true,
+  heightClass = "h-[540px]",
   onDocumentComplete,
 }) {
   const normalizedUrl = resolveMediaUrl(url);
@@ -303,7 +304,7 @@ export default function PdfBlock({
         <div
           ref={scrollRef}
           onScroll={checkScrollProgress}
-          className="h-[540px] overflow-y-auto bg-slate-200/75 p-4 space-y-4"
+          className={`${heightClass} overflow-y-auto bg-slate-200/75 p-4 space-y-4`}
         >
           {Array.from({ length: numPages }, (_, idx) => (
             <PdfPage

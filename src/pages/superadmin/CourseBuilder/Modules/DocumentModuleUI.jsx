@@ -3,7 +3,8 @@ import { FileText, CheckCircle2, Link as LinkIcon, FileUp, Loader2, AlertTriangl
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/apiClient';
 import { toast } from '@/components/ui/use-toast';
-import { uploadFileInChunks, resolveMediaUrl, isLegacyPlaceholderUrl } from '@/lib/chunkedUpload';
+import { uploadFileInChunks, isLegacyPlaceholderUrl } from '@/lib/chunkedUpload';
+import PdfBlock from '@/components/course/blocks/PdfBlock';
 
 export default function DocumentModuleUI({ section, courseId }) {
   const queryClient = useQueryClient();
@@ -156,11 +157,15 @@ export default function DocumentModuleUI({ section, courseId }) {
             )}
 
             {!isLegacyPlaceholder && document.s3_key && (
-              <iframe
-                src={resolveMediaUrl(document.s3_key)}
-                title={document.title || 'PDF Preview'}
-                className="w-full h-48 rounded-lg border border-slate-200 bg-slate-100 mb-4"
-              />
+              <div className="w-full mb-4 text-left">
+                <PdfBlock
+                  key={document.s3_key}
+                  url={document.s3_key}
+                  title={document.title || 'PDF Preview'}
+                  requireFullScroll={false}
+                  heightClass="h-64"
+                />
+              </div>
             )}
 
             <div className="flex gap-2 max-w-md mx-auto w-full mb-3">

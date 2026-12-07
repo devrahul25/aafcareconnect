@@ -851,7 +851,7 @@ export class CoursesRepository {
       if (removedSections.length > 0) {
         await tx.courseSection.deleteMany({ where: { id: { in: removedSections } } });
       }
-    });
+    }, { timeout: 20000 });
   }
 
   async syncTemplateToOrgCourses(templateId: string): Promise<number> {

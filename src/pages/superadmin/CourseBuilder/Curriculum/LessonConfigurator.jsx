@@ -8,6 +8,7 @@ import {
   resolveMediaUrl,
   isLegacyPlaceholderUrl,
 } from '@/lib/chunkedUpload';
+import PdfBlock from '@/components/course/blocks/PdfBlock';
 import { 
   X, Video, FileText, HelpCircle, Link as LinkIcon, Download, 
   Loader2, Trash2, CheckCircle2, Circle, UploadCloud, Plus, 
@@ -59,9 +60,11 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
     setUploadProgress(0);
     try {
       const folder = type === 'VIDEO' ? 'videos' : 'documents';
+      let detectedDurationSecs = durationSecs;
       if (type === 'VIDEO') {
         const secs = await readVideoDuration(file);
         if (secs && secs > 0) {
+          detectedDurationSecs = secs;
           setDurationSecs(secs);
           setDuration(Math.max(1, Math.round(secs / 60)));
         }
@@ -70,7 +73,28 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
       setUrl(mediaUrl);
       setFileSize(file.size);
       setUploadedFileName(file.name);
-      toast({ title: 'Uploaded to server storage', description: `${file.name} is ready to save.` });
+
+      // Persist immediately when editing an existing lesson so uploaded media is saved even before closing
+      if (activeLesson?.id && title.trim().length >= 3) {
+        const endpoint = type === 'VIDEO' ? 'videos' : 'documents';
+        const autoPayload = {
+          title: title.trim(),
+          s3_key: mediaUrl,
+          sort_order: activeLesson.sort_order || 0,
+        };
+        if (type === 'VIDEO' && detectedDurationSecs && detectedDurationSecs > 0) {
+          autoPayload.duration_secs = detectedDurationSecs;
+        }
+        if (type === 'DOCUMENT' || type === 'DOWNLOAD') {
+          autoPayload.file_type = type === 'DOWNLOAD' ? 'ZIP' : 'PDF';
+          if (file.size > 0) autoPayload.file_size = file.size;
+        }
+        await apiClient.put(`/templates/${courseId}/sections/${sectionId}/${endpoint}/${activeLesson.id}`, autoPayload);
+        queryClient.invalidateQueries({ queryKey: ['template', courseId] });
+        toast({ title: 'Uploaded & saved to local storage', description: `${file.name} is saved and synced.` });
+      } else {
+        toast({ title: 'Uploaded to local storage', description: `${file.name} is ready — click Save & Finish.` });
+      }
     } catch (err) {
       const errData = err.response?.data?.error;
       const msg = (typeof errData === 'string' ? errData : errData?.message) || err.message || 'File upload failed';
@@ -322,11 +346,13 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
               )}
 
               {type === 'DOCUMENT' && (isLocalMedia || (url && !isLegacyPlaceholder && uploadMode === 'upload')) && !isUploading && (
-                <div className="mt-3 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                  <iframe
-                    src={resolveMediaUrl(url)}
-                    title={title || 'PDF Preview'}
-                    className="w-full h-48 border-0"
+                <div className="mt-3">
+                  <PdfBlock
+                    key={url}
+                    url={url}
+                    title={title || uploadedFileName || 'PDF Preview'}
+                    requireFullScroll={false}
+                    heightClass="h-64"
                   />
                 </div>
               )}
@@ -449,7 +475,9 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
           <p className="text-xs text-slate-400">
             {type === 'QUIZ' && questionsList.length > 0 
               ? `${questionsList.length} Question${questionsList.length === 1 ? '' : 's'} configured` 
-              : 'All changes sync automatically'}
+              : activeLesson?.id
+              ? 'Uploaded files auto-save; click Save & Finish to confirm'
+              : 'Click Save & Finish to create this lesson'}
           </p>
           <div className="flex gap-2">
             <button 

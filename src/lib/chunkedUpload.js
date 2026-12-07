@@ -49,15 +49,16 @@ function arrayBufferToBase64(buffer) {
 }
 
 /**
- * Uploads any file in 512KB chunks to `/api/v1/storage/local/*`.
+ * Uploads any file in 384KB chunks to `/api/v1/storage/local/*`.
  * @param {File} file
  * @param {'videos'|'documents'|'certificates'|'logos'|'compliance'} folder
  * @param {(pct: number) => void} [onProgress]
  * @returns {Promise<{ url: string, key: string, filename: string }>}
  */
 export async function uploadFileInChunks(file, folder, onProgress) {
+  const safeName = (file.name || "file").slice(0, 255);
   const initRes = await apiClient.post("/storage/local/init", {
-    filename: file.name,
+    filename: safeName,
     contentType: file.type || "application/octet-stream",
     folder,
   });
@@ -83,7 +84,7 @@ export async function uploadFileInChunks(file, folder, onProgress) {
   const completeRes = await apiClient.post("/storage/local/complete", {
     uploadId,
     totalChunks,
-    filename: file.name,
+    filename: safeName,
     folder,
   });
 

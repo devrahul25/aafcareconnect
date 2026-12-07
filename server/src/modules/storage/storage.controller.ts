@@ -171,6 +171,7 @@ export const streamLocalMedia = async (req: Request, res: Response) => {
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'self'; object-src 'self' blob: data:");
 
   const range = req.headers.range;
   if (range) {
@@ -286,6 +287,7 @@ export const proxyPdf = asyncHandler(async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'self'; object-src 'self' blob: data:");
     res.status(200).send(buf);
   } finally {
     clearTimeout(timeout);
