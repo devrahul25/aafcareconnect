@@ -320,6 +320,16 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
                   />
                 </div>
               )}
+
+              {type === 'DOCUMENT' && (isLocalMedia || (url && !isLegacyPlaceholder && uploadMode === 'upload')) && !isUploading && (
+                <div className="mt-3 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                  <iframe
+                    src={resolveMediaUrl(url)}
+                    title={title || 'PDF Preview'}
+                    className="w-full h-48 border-0"
+                  />
+                </div>
+              )}
             </div>
           )}
 

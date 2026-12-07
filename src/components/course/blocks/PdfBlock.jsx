@@ -10,10 +10,10 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { resolveMediaUrl, isLegacyPlaceholderUrl } from "@/lib/chunkedUpload";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+// Serve worker with a standard .js extension so Nginx always returns application/javascript MIME type
+pdfjsLib.GlobalWorkerOptions.workerSrc = "/assets/pdf.worker.min.js";
 
 function PdfPage({ pdfDoc, pageNumber, scale, onRendered }) {
   const canvasRef = useRef(null);
@@ -47,6 +47,9 @@ function PdfPage({ pdfDoc, pageNumber, scale, onRendered }) {
       } catch (err) {
         if (err?.name !== "RenderingCancelledException") {
           console.error(`Failed to render PDF page ${pageNumber}:`, err);
+          if (!cancelled && typeof onRendered === "function") {
+            onRendered(pageNumber);
+          }
         }
       }
     }
@@ -152,10 +155,16 @@ export default function PdfBlock({
         }
       } catch (directErr) {
         const isExternal = /^https?:\/\//i.test(normalizedUrl) && !normalizedUrl.includes("/api/v1/storage/");
-        if (isExternal && !cancelled) {
+        const fallbackUrl = isExternal
+          ? `/api/v1/storage/proxy-pdf?url=${encodeURIComponent(normalizedUrl)}`
+          : normalizedUrl;
+        if (!cancelled) {
           try {
-            const proxyUrl = `/api/v1/storage/proxy-pdf?url=${encodeURIComponent(normalizedUrl)}`;
-            activeTask = pdfjsLib.getDocument({ url: proxyUrl, withCredentials: false });
+            const resp = await fetch(fallbackUrl);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const buf = await resp.arrayBuffer();
+            if (cancelled) return;
+            activeTask = pdfjsLib.getDocument({ data: new Uint8Array(buf) });
             const doc = await activeTask.promise;
             if (!cancelled) {
               setPdfDoc(doc);

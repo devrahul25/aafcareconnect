@@ -3,7 +3,7 @@ import { FileText, CheckCircle2, Link as LinkIcon, FileUp, Loader2, AlertTriangl
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/apiClient';
 import { toast } from '@/components/ui/use-toast';
-import { uploadFileInChunks } from '@/lib/chunkedUpload';
+import { uploadFileInChunks, resolveMediaUrl, isLegacyPlaceholderUrl } from '@/lib/chunkedUpload';
 
 export default function DocumentModuleUI({ section, courseId }) {
   const queryClient = useQueryClient();
@@ -14,9 +14,7 @@ export default function DocumentModuleUI({ section, courseId }) {
   const [uploadProgress, setUploadProgress] = useState(0);
   const fileInputRef = useRef(null);
 
-  const isLegacyPlaceholder = Boolean(
-    document?.s3_key && document.s3_key.startsWith('https://s3.amazonaws.com/aafcareconnect/')
-  );
+  const isLegacyPlaceholder = isLegacyPlaceholderUrl(document?.s3_key);
 
   const saveMutation = useMutation({
     mutationFn: ({ docUrl, fileSize }) => {
@@ -155,6 +153,14 @@ export default function DocumentModuleUI({ section, courseId }) {
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
                 This document used an old simulated S3 link (NoSuchBucket). Please re-upload the PDF file or enter a valid PDF URL below.
               </p>
+            )}
+
+            {!isLegacyPlaceholder && document.s3_key && (
+              <iframe
+                src={resolveMediaUrl(document.s3_key)}
+                title={document.title || 'PDF Preview'}
+                className="w-full h-48 rounded-lg border border-slate-200 bg-slate-100 mb-4"
+              />
             )}
 
             <div className="flex gap-2 max-w-md mx-auto w-full mb-3">
