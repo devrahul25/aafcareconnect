@@ -11,6 +11,7 @@ export default function CourseTopBar({
   isCompleted,
   disableNext = false,
   disableMarkComplete = false,
+  lockLabel = "Watch Full Video",
   onPrev,
   onNext,
   onMarkComplete,
@@ -65,11 +66,11 @@ export default function CourseTopBar({
           <button
             onClick={onMarkComplete}
             disabled={disableMarkComplete}
-            title={disableMarkComplete ? "Watch the full video first" : undefined}
+            title={disableMarkComplete ? lockLabel : undefined}
             className="h-8 px-3 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             {disableMarkComplete ? <Lock size={12} /> : <CheckCircle2 size={13} />}
-            {disableMarkComplete ? "Watch Full Video" : "Mark Complete"}
+            {disableMarkComplete ? lockLabel : "Mark Complete"}
           </button>
         )}
       </div>

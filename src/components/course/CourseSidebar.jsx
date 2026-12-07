@@ -64,7 +64,7 @@ export default function CourseSidebar({
                     <button
                       key={lesson.id}
                       disabled={isLocked}
-                      title={isLocked ? "Watch the previous video in full to unlock" : undefined}
+                      title={isLocked ? "Complete the previous video or PDF lesson to unlock" : undefined}
                       onClick={() => !isLocked && onSelect(mi, li)}
                       className={`sidebar-item w-full text-left flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium ${
                         current ? "active" : ""

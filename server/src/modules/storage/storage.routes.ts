@@ -11,6 +11,7 @@ const router = Router();
 // Public media streaming route (HTML <video> / <iframe> / <img> cannot send custom Authorization headers)
 router.get('/media/:folder/:filename', controller.streamLocalMedia);
 router.head('/media/:folder/:filename', controller.streamLocalMedia);
+router.get('/proxy-pdf', controller.proxyPdf);
 
 // Apply auth & tenant middlewares to all upload endpoints
 router.use(requireAuth, tenantContext);

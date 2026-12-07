@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
+import dns from 'dns';
+import net from 'net';
 import { v4 as uuidv4 } from 'uuid';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
@@ -167,6 +169,7 @@ export const streamLocalMedia = async (req: Request, res: Response) => {
 
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Disposition', 'inline');
   res.setHeader('Cache-Control', 'public, max-age=86400');
 
   const range = req.headers.range;
@@ -216,3 +219,75 @@ export const streamLocalMedia = async (req: Request, res: Response) => {
   });
   return stream.pipe(res);
 };
+
+function isPrivateIp(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const parts = ip.split('.').map(Number);
+    if (parts[0] === 10 || parts[0] === 127 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    return false;
+  }
+  if (net.isIPv6(ip)) {
+    const lower = ip.toLowerCase();
+    return lower === '::1' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80');
+  }
+  return true;
+}
+
+export const proxyPdf = asyncHandler(async (req: Request, res: Response) => {
+  const rawUrl = String(req.query.url || '').trim();
+  if (!rawUrl) {
+    throw new AppError('Missing url parameter', 400, 'VALIDATION_ERROR');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new AppError('Invalid PDF URL', 400, 'INVALID_URL');
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new AppError('Unsupported URL protocol', 400, 'INVALID_URL');
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new AppError('Disallowed host', 400, 'DISALLOWED_HOST');
+  }
+
+  const resolved = await dns.promises.lookup(host, { all: true }).catch(() => []);
+  if (resolved.length === 0 || resolved.some((r) => isPrivateIp(r.address))) {
+    throw new AppError('Disallowed or unresolvable host', 400, 'DISALLOWED_HOST');
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const upstream = await fetch(parsed.toString(), { signal: controller.signal });
+    if (!upstream.ok) {
+      throw new AppError(`Failed to load PDF (status ${upstream.status})`, 502, 'UPSTREAM_ERROR');
+    }
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.length > 25 * 1024 * 1024) {
+      throw new AppError('PDF exceeds 25MB limit', 413, 'FILE_TOO_LARGE');
+    }
+
+    const headerType = upstream.headers.get('content-type') || '';
+    const startsWithPdf = buf.subarray(0, 5).toString('utf8') === '%PDF-';
+    if (!headerType.toLowerCase().includes('pdf') && !startsWithPdf) {
+      throw new AppError('Remote resource is not a valid PDF document', 400, 'INVALID_PDF');
+    }
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.status(200).send(buf);
+  } finally {
+    clearTimeout(timeout);
+  }
+});

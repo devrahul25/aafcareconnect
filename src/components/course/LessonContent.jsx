@@ -4,7 +4,7 @@ import VideoBlock from "./blocks/VideoBlock";
 import PdfBlock from "./blocks/PdfBlock";
 import ResourceBlock from "./blocks/ResourceBlock";
 
-function Block({ lesson, isCompleted, onVideoComplete }) {
+function Block({ lesson, isCompleted, onMediaComplete }) {
   switch (lesson.type) {
     case "RICH_TEXT":
       return <RichTextBlock text={lesson.content} title={lesson.title} />;
@@ -17,11 +17,20 @@ function Block({ lesson, isCompleted, onVideoComplete }) {
           transcript={lesson.transcript}
           isCompleted={isCompleted}
           requireFullWatch={true}
-          onVideoComplete={onVideoComplete}
+          onVideoComplete={onMediaComplete}
         />
       );
     case "DOCUMENT":
-      return <PdfBlock url={lesson.s3_key || lesson.cloudfront_url} title={lesson.title} />;
+      return (
+        <PdfBlock
+          key={lesson.id}
+          url={lesson.s3_key || lesson.cloudfront_url}
+          title={lesson.title}
+          isCompleted={isCompleted}
+          requireFullScroll={true}
+          onDocumentComplete={onMediaComplete}
+        />
+      );
     case "DOWNLOAD":
       return <ResourceBlock title={lesson.title} url={lesson.s3_key || lesson.cloudfront_url} fileType="download" />;
     default:
@@ -36,9 +45,13 @@ export default function LessonContent({
   isFirst,
   isLast,
   isCompleted,
-  onVideoComplete,
+  onMediaComplete,
 }) {
-  const isVideoBlocked = lesson.type === "VIDEO" && !isCompleted;
+  const isStepBlocked = (lesson.type === "VIDEO" || lesson.type === "DOCUMENT") && !isCompleted;
+  const lockMessage =
+    lesson.type === "DOCUMENT"
+      ? "Scroll to the end of the PDF to unlock next step"
+      : "Watch full video to unlock next step";
 
   return (
     <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-slate-50">
@@ -49,7 +62,7 @@ export default function LessonContent({
             <h1 className="font-heading font-bold text-2xl text-slate-900">{lesson.title}</h1>
             <p className="text-sm text-slate-400 mt-1 flex items-center gap-1.5">{lesson.duration}</p>
           </div>
-          <Block lesson={lesson} isCompleted={isCompleted} onVideoComplete={onVideoComplete} />
+          <Block lesson={lesson} isCompleted={isCompleted} onMediaComplete={onMediaComplete} />
         </div>
       </div>
 
@@ -64,14 +77,14 @@ export default function LessonContent({
         </button>
 
         <div className="flex items-center gap-3 ml-auto">
-          {isVideoBlocked && (
+          {isStepBlocked && (
             <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-              <Lock size={12} /> Watch full video to unlock next step
+              <Lock size={12} /> {lockMessage}
             </span>
           )}
           <button
             onClick={onNext}
-            disabled={isVideoBlocked || (isLast && !isCompleted)}
+            disabled={isStepBlocked || (isLast && !isCompleted)}
             className="h-10 px-5 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
           >
             {isLast ? "Finish Course" : "Next Lesson"} <ChevronRight size={16} />

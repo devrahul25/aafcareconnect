@@ -175,11 +175,13 @@ export default function CoursePlayer() {
   const estimatedTime = remainingMin >= 60 ? `${Math.floor(remainingMin / 60)}h ${remainingMin % 60}m` : `${remainingMin} min`;
 
   const isCurrentLessonCompleted = lesson ? (completedLessons.has(lesson.id) || passedCourse) : false;
-  const isCurrentVideoBlocked = Boolean(lesson?.type === "VIDEO" && !isCurrentLessonCompleted);
-  const firstUnwatchedVideoPos = allLessons.findIndex(
-    (l) => l.type === "VIDEO" && !completedLessons.has(l.id) && !passedCourse
+  const isCurrentStepBlocked = Boolean(
+    (lesson?.type === "VIDEO" || lesson?.type === "DOCUMENT") && !isCurrentLessonCompleted
   );
-  const lockedAfterIndex = firstUnwatchedVideoPos === -1 ? Infinity : firstUnwatchedVideoPos;
+  const firstBlockedStepPos = allLessons.findIndex(
+    (l) => (l.type === "VIDEO" || l.type === "DOCUMENT") && !completedLessons.has(l.id) && !passedCourse
+  );
+  const lockedAfterIndex = firstBlockedStepPos === -1 ? Infinity : firstBlockedStepPos;
 
   const goToNextIncomplete = () => {
     const next = allLessons.find((l) => !completedLessons.has(l.id));
@@ -226,7 +228,7 @@ export default function CoursePlayer() {
   };
 
   const markComplete = () => {
-    if (!lesson || isCurrentVideoBlocked) return;
+    if (!lesson || isCurrentStepBlocked) return;
     completeCurrentLesson();
   };
 
@@ -241,7 +243,7 @@ export default function CoursePlayer() {
   };
 
   const goNext = () => {
-    if (isCurrentVideoBlocked) return;
+    if (isCurrentStepBlocked) return;
     let mi = currentModuleIdx, li = currentLessonIdx + 1;
     if (li >= module.lessons.length) {
       mi = mi + 1;
@@ -319,7 +321,7 @@ export default function CoursePlayer() {
         isFirst={isFirst}
         isLast={isLast}
         isCompleted={isCurrentLessonCompleted}
-        onVideoComplete={completeCurrentLesson}
+        onMediaComplete={completeCurrentLesson}
       />
     );
   };
@@ -345,8 +347,9 @@ export default function CoursePlayer() {
           isFirst={isFirst}
           isLast={isLast}
           isCompleted={isCurrentLessonCompleted}
-          disableNext={isCurrentVideoBlocked}
-          disableMarkComplete={isCurrentVideoBlocked}
+          disableNext={isCurrentStepBlocked}
+          disableMarkComplete={isCurrentStepBlocked}
+          lockLabel={lesson?.type === "DOCUMENT" ? "Scroll PDF to End" : "Watch Full Video"}
           onPrev={goPrev}
           onNext={goNext}
           onMarkComplete={markComplete}

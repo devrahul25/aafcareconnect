@@ -3,18 +3,7 @@ import { UploadCloud, CheckCircle2, Link as LinkIcon, FileVideo, Loader2, AlertT
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/apiClient';
 import { toast } from '@/components/ui/use-toast';
-
-const CHUNK_SIZE = 512 * 1024; // 512KB per chunk (safe under Nginx 1MB default & Express limits)
-
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const chunk = 0x8000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
+import { uploadFileInChunks } from '@/lib/chunkedUpload';
 
 function readVideoDuration(file) {
   return new Promise((resolve) => {
@@ -83,36 +72,7 @@ export default function VideoModuleUI({ section, courseId }) {
 
     try {
       const durationSecs = await readVideoDuration(file);
-      const initRes = await apiClient.post('/storage/local/init', {
-        filename: file.name,
-        contentType: file.type || 'video/mp4',
-        folder: 'videos',
-      });
-      const { uploadId } = initRes.data.data;
-
-      const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
-      for (let i = 0; i < totalChunks; i++) {
-        const start = i * CHUNK_SIZE;
-        const end = Math.min(file.size, start + CHUNK_SIZE);
-        const buf = await file.slice(start, end).arrayBuffer();
-        const base64 = arrayBufferToBase64(buf);
-
-        await apiClient.post('/storage/local/chunk', {
-          uploadId,
-          chunkIndex: i,
-          data: base64,
-        });
-        setUploadProgress(Math.round(((i + 1) / totalChunks) * 100));
-      }
-
-      const completeRes = await apiClient.post('/storage/local/complete', {
-        uploadId,
-        totalChunks,
-        filename: file.name,
-        folder: 'videos',
-      });
-
-      const mediaUrl = completeRes.data.data.url;
+      const { url: mediaUrl } = await uploadFileInChunks(file, 'videos', setUploadProgress);
       setUrl(mediaUrl);
       await saveMutation.mutateAsync({ videoUrl: mediaUrl, durationSecs });
     } catch (err) {
