@@ -174,6 +174,13 @@ export default function CoursePlayer() {
     .reduce((n, l) => n + parseMin(l.duration), 0);
   const estimatedTime = remainingMin >= 60 ? `${Math.floor(remainingMin / 60)}h ${remainingMin % 60}m` : `${remainingMin} min`;
 
+  const isCurrentLessonCompleted = lesson ? (completedLessons.has(lesson.id) || passedCourse) : false;
+  const isCurrentVideoBlocked = Boolean(lesson?.type === "VIDEO" && !isCurrentLessonCompleted);
+  const firstUnwatchedVideoPos = allLessons.findIndex(
+    (l) => l.type === "VIDEO" && !completedLessons.has(l.id) && !passedCourse
+  );
+  const lockedAfterIndex = firstUnwatchedVideoPos === -1 ? Infinity : firstUnwatchedVideoPos;
+
   const goToNextIncomplete = () => {
     const next = allLessons.find((l) => !completedLessons.has(l.id));
     if (!next) return;
@@ -181,17 +188,22 @@ export default function CoursePlayer() {
   };
 
   const selectLesson = (mi, li) => {
+    const target = allLessons.find((l) => l._mi === mi && l._li === li);
+    const targetIdx = allLessons.indexOf(target);
+    if (target && !completedLessons.has(target.id) && targetIdx > lockedAfterIndex) {
+      return;
+    }
     setCurrentModuleIdx(mi);
     setCurrentLessonIdx(li);
   };
 
-  const markComplete = () => {
-    if (!lesson) return;
-    
+  const completeCurrentLesson = () => {
+    if (!lesson || completedLessons.has(lesson.id)) return;
+
     // Optimistic UI Update
     const newSet = new Set(completedLessons).add(lesson.id);
     setCompletedLessons(newSet);
-    
+
     const newProgress = Math.min(100, Math.round((newSet.size / totalLessons) * 100));
 
     // Sync to backend
@@ -200,7 +212,7 @@ export default function CoursePlayer() {
       lesson_type: lesson.type,
       status: 'COMPLETED'
     });
-    
+
     if (enrolmentData?.id) {
       syncOverallProgressMutation.mutate(newProgress);
     }
@@ -211,6 +223,11 @@ export default function CoursePlayer() {
         completeCourseMutation.mutate(100);
       }
     }
+  };
+
+  const markComplete = () => {
+    if (!lesson || isCurrentVideoBlocked) return;
+    completeCurrentLesson();
   };
 
   const goPrev = () => {
@@ -224,6 +241,7 @@ export default function CoursePlayer() {
   };
 
   const goNext = () => {
+    if (isCurrentVideoBlocked) return;
     let mi = currentModuleIdx, li = currentLessonIdx + 1;
     if (li >= module.lessons.length) {
       mi = mi + 1;
@@ -300,7 +318,8 @@ export default function CoursePlayer() {
         onNext={goNext}
         isFirst={isFirst}
         isLast={isLast}
-        isCompleted={completedLessons.has(lesson.id) || passedCourse}
+        isCompleted={isCurrentLessonCompleted}
+        onVideoComplete={completeCurrentLesson}
       />
     );
   };
@@ -312,6 +331,7 @@ export default function CoursePlayer() {
         currentModuleIdx={currentModuleIdx}
         currentLessonIdx={currentLessonIdx}
         completedLessons={completedLessons}
+        lockedAfterIndex={lockedAfterIndex}
         onSelect={selectLesson}
         onContinue={goToNextIncomplete}
       />
@@ -324,7 +344,9 @@ export default function CoursePlayer() {
           estimatedTime={estimatedTime}
           isFirst={isFirst}
           isLast={isLast}
-          isCompleted={lesson ? (completedLessons.has(lesson.id) || passedCourse) : false}
+          isCompleted={isCurrentLessonCompleted}
+          disableNext={isCurrentVideoBlocked}
+          disableMarkComplete={isCurrentVideoBlocked}
           onPrev={goPrev}
           onNext={goNext}
           onMarkComplete={markComplete}

@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Clock, Lock } from "lucide-react";
 
 export default function CourseTopBar({
   courseTitle,
@@ -9,6 +9,8 @@ export default function CourseTopBar({
   isLast,
   isFirst,
   isCompleted,
+  disableNext = false,
+  disableMarkComplete = false,
   onPrev,
   onNext,
   onMarkComplete,
@@ -32,7 +34,8 @@ export default function CourseTopBar({
           </button>
           <button
             onClick={onNext}
-            disabled={isLast && !isCompleted}
+            disabled={disableNext || (isLast && !isCompleted)}
+            title={disableNext ? "Watch full video to continue" : undefined}
             className="h-8 w-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronRight size={15} />
@@ -61,9 +64,12 @@ export default function CourseTopBar({
         ) : (
           <button
             onClick={onMarkComplete}
-            className="h-8 px-3 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            disabled={disableMarkComplete}
+            title={disableMarkComplete ? "Watch the full video first" : undefined}
+            className="h-8 px-3 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <CheckCircle2 size={13} /> Mark Complete
+            {disableMarkComplete ? <Lock size={12} /> : <CheckCircle2 size={13} />}
+            {disableMarkComplete ? "Watch Full Video" : "Mark Complete"}
           </button>
         )}
       </div>

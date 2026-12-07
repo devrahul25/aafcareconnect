@@ -42,3 +42,28 @@ export const completeMultipartSchema = z.object({
     })).min(1),
   }),
 });
+
+export const initLocalUploadSchema = z.object({
+  body: z.object({
+    filename: z.string().min(1).max(255),
+    contentType: z.string().optional().default('video/mp4'),
+    folder: z.enum(['videos', 'documents', 'certificates', 'logos', 'compliance']).default('videos'),
+  }),
+});
+
+export const uploadLocalChunkSchema = z.object({
+  body: z.object({
+    uploadId: z.string().uuid(),
+    chunkIndex: z.number().int().min(0),
+    data: z.string().min(1), // base64 chunk
+  }),
+});
+
+export const completeLocalUploadSchema = z.object({
+  body: z.object({
+    uploadId: z.string().uuid(),
+    totalChunks: z.number().int().positive(),
+    filename: z.string().min(1).max(255),
+    folder: z.enum(['videos', 'documents', 'certificates', 'logos', 'compliance']).default('videos'),
+  }),
+});

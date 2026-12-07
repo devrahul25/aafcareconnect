@@ -8,7 +8,11 @@ import { tenantContext } from '../../middleware/tenantContext';
 
 const router = Router();
 
-// Apply middlewares
+// Public media streaming route (HTML <video> / <iframe> / <img> cannot send custom Authorization headers)
+router.get('/media/:folder/:filename', controller.streamLocalMedia);
+router.head('/media/:folder/:filename', controller.streamLocalMedia);
+
+// Apply auth & tenant middlewares to all upload endpoints
 router.use(requireAuth, tenantContext);
 
 // Endpoint to generate pre-signed upload URL for direct S3 upload
@@ -48,6 +52,29 @@ router.post(
   requirePermission('storage', 'upload'),
   validate(validator.completeMultipartSchema),
   controller.completeMultipart,
+);
+
+// --- CHUNKED SERVER UPLOAD FOR VIDEOS / MEDIA ---
+
+router.post(
+  '/local/init',
+  requirePermission('storage', 'upload'),
+  validate(validator.initLocalUploadSchema),
+  controller.initLocalUpload,
+);
+
+router.post(
+  '/local/chunk',
+  requirePermission('storage', 'upload'),
+  validate(validator.uploadLocalChunkSchema),
+  controller.uploadLocalChunk,
+);
+
+router.post(
+  '/local/complete',
+  requirePermission('storage', 'upload'),
+  validate(validator.completeLocalUploadSchema),
+  controller.completeLocalUpload,
 );
 
 export const storageRoutes = router;

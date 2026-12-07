@@ -1,15 +1,25 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import RichTextBlock from "./blocks/RichTextBlock";
 import VideoBlock from "./blocks/VideoBlock";
 import PdfBlock from "./blocks/PdfBlock";
 import ResourceBlock from "./blocks/ResourceBlock";
 
-function Block({ lesson }) {
+function Block({ lesson, isCompleted, onVideoComplete }) {
   switch (lesson.type) {
     case "RICH_TEXT":
       return <RichTextBlock text={lesson.content} title={lesson.title} />;
     case "VIDEO":
-      return <VideoBlock url={lesson.s3_key || lesson.cloudfront_url} title={lesson.title} />;
+      return (
+        <VideoBlock
+          key={lesson.id}
+          url={lesson.s3_key || lesson.cloudfront_url}
+          title={lesson.title}
+          transcript={lesson.transcript}
+          isCompleted={isCompleted}
+          requireFullWatch={true}
+          onVideoComplete={onVideoComplete}
+        />
+      );
     case "DOCUMENT":
       return <PdfBlock url={lesson.s3_key || lesson.cloudfront_url} title={lesson.title} />;
     case "DOWNLOAD":
@@ -19,7 +29,17 @@ function Block({ lesson }) {
   }
 }
 
-export default function LessonContent({ lesson, onPrev, onNext, isFirst, isLast, isCompleted }) {
+export default function LessonContent({
+  lesson,
+  onPrev,
+  onNext,
+  isFirst,
+  isLast,
+  isCompleted,
+  onVideoComplete,
+}) {
+  const isVideoBlocked = lesson.type === "VIDEO" && !isCompleted;
+
   return (
     <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-slate-50">
       <div className="flex-1 overflow-y-auto">
@@ -29,12 +49,12 @@ export default function LessonContent({ lesson, onPrev, onNext, isFirst, isLast,
             <h1 className="font-heading font-bold text-2xl text-slate-900">{lesson.title}</h1>
             <p className="text-sm text-slate-400 mt-1 flex items-center gap-1.5">{lesson.duration}</p>
           </div>
-          <Block lesson={lesson} />
+          <Block lesson={lesson} isCompleted={isCompleted} onVideoComplete={onVideoComplete} />
         </div>
       </div>
 
       {/* Previous / Next lesson */}
-      <div className="flex-shrink-0 border-t border-slate-200 bg-white px-6 py-3 flex items-center justify-between gap-3">
+      <div className="flex-shrink-0 border-t border-slate-200 bg-white px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
         <button
           onClick={onPrev}
           disabled={isFirst}
@@ -42,13 +62,21 @@ export default function LessonContent({ lesson, onPrev, onNext, isFirst, isLast,
         >
           <ChevronLeft size={16} /> Previous Lesson
         </button>
-        <button
-          onClick={onNext}
-          disabled={isLast && !isCompleted}
-          className="h-10 px-5 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
-        >
-          {isLast ? "Finish Course" : "Next Lesson"} <ChevronRight size={16} />
-        </button>
+
+        <div className="flex items-center gap-3 ml-auto">
+          {isVideoBlocked && (
+            <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+              <Lock size={12} /> Watch full video to unlock next step
+            </span>
+          )}
+          <button
+            onClick={onNext}
+            disabled={isVideoBlocked || (isLast && !isCompleted)}
+            className="h-10 px-5 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
+          >
+            {isLast ? "Finish Course" : "Next Lesson"} <ChevronRight size={16} />
+          </button>
+        </div>
       </div>
     </div>
   );

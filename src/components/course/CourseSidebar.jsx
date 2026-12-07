@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Play, PlayCircle, ChevronRight } from "lucide-react";
+import { CheckCircle2, Circle, Play, PlayCircle, ChevronRight, Lock } from "lucide-react";
 
 function lessonsTotal(course) {
   return course.modules.reduce((n, m) => n + m.lessons.length, 0);
@@ -10,12 +10,15 @@ export default function CourseSidebar({
   currentModuleIdx,
   currentLessonIdx,
   completedLessons,
+  lockedAfterIndex = Infinity,
   onSelect,
   onContinue,
 }) {
-  const total = lessonsTotal(course);
+  const total = lessonsTotal(course) || 1;
   const doneCount = completedLessons.size;
   const overallPct = Math.round((doneCount / total) * 100);
+
+  let runningIdx = -1;
 
   return (
     <aside className="w-72 flex-shrink-0 h-full sidebar flex flex-col">
@@ -45,16 +48,40 @@ export default function CourseSidebar({
               </div>
               <div className="space-y-0.5">
                 {mod.lessons.map((lesson, li) => {
+                  runningIdx += 1;
                   const done = completedLessons.has(lesson.id);
                   const current = mi === currentModuleIdx && li === currentLessonIdx;
-                  const Icon = done ? CheckCircle2 : lesson.type === "assessment" ? PlayCircle : Circle;
+                  const isLocked = !done && runningIdx > lockedAfterIndex;
+                  const Icon = isLocked
+                    ? Lock
+                    : done
+                    ? CheckCircle2
+                    : lesson.uiType === "assessment" || lesson.type === "QUIZ"
+                    ? PlayCircle
+                    : Circle;
+
                   return (
                     <button
                       key={lesson.id}
-                      onClick={() => onSelect(mi, li)}
-                      className={`sidebar-item w-full text-left flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium ${current ? "active" : ""}`}
+                      disabled={isLocked}
+                      title={isLocked ? "Watch the previous video in full to unlock" : undefined}
+                      onClick={() => !isLocked && onSelect(mi, li)}
+                      className={`sidebar-item w-full text-left flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium ${
+                        current ? "active" : ""
+                      } ${isLocked ? "opacity-45 cursor-not-allowed" : ""}`}
                     >
-                      <Icon size={15} className={`flex-shrink-0 mt-0.5 ${done ? "text-emerald-400" : current ? "text-white" : "text-slate-500"}`} />
+                      <Icon
+                        size={15}
+                        className={`flex-shrink-0 mt-0.5 ${
+                          isLocked
+                            ? "text-slate-600"
+                            : done
+                            ? "text-emerald-400"
+                            : current
+                            ? "text-white"
+                            : "text-slate-500"
+                        }`}
+                      />
                       <span className="leading-snug">
                         {lesson.title}
                         <span className="block text-[10px] text-slate-500 font-normal">{lesson.duration}</span>
@@ -72,7 +99,7 @@ export default function CourseSidebar({
       <div className="px-4 py-3 border-t border-white/5 space-y-3 flex-shrink-0">
         <div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-            <span>{doneCount} of {total} lessons</span>
+            <span>{doneCount} of {lessonsTotal(course)} lessons</span>
             <span className="font-bold text-blue-400">{overallPct}%</span>
           </div>
           <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
