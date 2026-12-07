@@ -8,6 +8,7 @@ import {
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 import { apiClient } from "@/api/apiClient";
+import { uploadFileInChunks, readVideoDuration } from "@/lib/chunkedUpload";
 import { toast } from "sonner";
 import StatusBadge from "@/components/ui/StatusBadge";
 import PageHeader from "@/components/ui/PageHeader";
@@ -969,39 +970,31 @@ function SectionEditor({ courseId, section, onClose, onUpdate }) {
   const uploadVideo = async () => {
     try {
       setUploading(true);
+      const durationSecs = await readVideoDuration(videoFile);
+      const { url: mediaUrl } = await uploadFileInChunks(videoFile, "videos");
 
-      // Get upload URL
-      const uploadResponse = await apiClient.post("/storage/upload-url", {
-        filename: videoFile.name,
-        contentType: videoFile.type,
-        folder: "videos"
-      });
+      const payload = {
+        ...videoData,
+        title: videoData.title || title,
+        s3_key: mediaUrl,
+      };
+      if (durationSecs && durationSecs > 0) {
+        payload.duration_secs = durationSecs;
+      }
 
-      const { uploadUrl, key, cloudfrontUrl } = uploadResponse.data.data;
-
-      // Upload to S3
-      await fetch(uploadUrl, {
-        method: "PUT",
-        body: videoFile,
-        headers: { "Content-Type": videoFile.type }
-      });
-
-      // Save video metadata
       if (section.videos?.[0]?.id) {
         await apiClient.patch(
           `/courses/${courseId}/sections/${section.id}/videos/${section.videos[0].id}`,
-          { ...videoData, s3_key: key, cloudfront_url: cloudfrontUrl }
+          payload
         );
       } else {
         await apiClient.post(`/courses/${courseId}/sections/${section.id}/videos`, {
-          title: videoData.title || title,
-          s3_key: key,
-          cloudfront_url: cloudfrontUrl,
+          ...payload,
           sort_order: 0
         });
       }
 
-      toast.success("Video uploaded");
+      toast.success("Video uploaded to local storage");
     } catch (error) {
       console.error("Failed to upload video:", error);
       toast.error("Failed to upload video");
@@ -1013,40 +1006,30 @@ function SectionEditor({ courseId, section, onClose, onUpdate }) {
   const uploadDocument = async () => {
     try {
       setUploading(true);
+      const { url: mediaUrl } = await uploadFileInChunks(documentFile, "documents");
 
-      // Get upload URL
-      const uploadResponse = await apiClient.post("/storage/upload-url", {
-        filename: documentFile.name,
-        contentType: documentFile.type,
-        folder: "documents"
-      });
-
-      const { uploadUrl, key } = uploadResponse.data.data;
-
-      // Upload to S3
-      await fetch(uploadUrl, {
-        method: "PUT",
-        body: documentFile,
-        headers: { "Content-Type": documentFile.type }
-      });
-
-      // Save document metadata
       if (section.documents?.[0]?.id) {
         await apiClient.patch(
           `/courses/${courseId}/sections/${section.id}/documents/${section.documents[0].id}`,
-          { ...documentData, s3_key: key, file_type: documentFile.type }
+          {
+            ...documentData,
+            title: documentData.title || title,
+            s3_key: mediaUrl,
+            file_type: documentFile.type || "application/pdf",
+            file_size: documentFile.size,
+          }
         );
       } else {
         await apiClient.post(`/courses/${courseId}/sections/${section.id}/documents`, {
           title: documentData.title || title,
-          s3_key: key,
-          file_type: documentFile.type,
+          s3_key: mediaUrl,
+          file_type: documentFile.type || "application/pdf",
           file_size: documentFile.size,
           sort_order: 0
         });
       }
 
-      toast.success("Document uploaded");
+      toast.success("Document uploaded to local storage");
     } catch (error) {
       console.error("Failed to upload document:", error);
       toast.error("Failed to upload document");

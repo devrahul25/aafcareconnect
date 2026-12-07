@@ -2,24 +2,39 @@ import React, { useState, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/apiClient';
 import { toast } from '@/components/ui/use-toast';
+import {
+  uploadFileInChunks,
+  readVideoDuration,
+  resolveMediaUrl,
+  isLegacyPlaceholderUrl,
+} from '@/lib/chunkedUpload';
 import { 
   X, Video, FileText, HelpCircle, Link as LinkIcon, Download, 
   Loader2, Trash2, CheckCircle2, Circle, UploadCloud, Plus, 
-  Info, Check, Sparkles, AlertCircle, Percent
+  Info, Check, Sparkles, AlertCircle, AlertTriangle, Percent
 } from 'lucide-react';
 
 export default function LessonConfigurator({ isOpen, onClose, courseId, sectionId, type, lesson, onSuccess }) {
   const queryClient = useQueryClient();
+  const initialUrl = lesson?.s3_key || lesson?.content || lesson?.cloudfront_url || '';
+  const hasExternalUrl = Boolean(initialUrl && /^https?:\/\//i.test(initialUrl) && !isLegacyPlaceholderUrl(initialUrl));
+
   const [title, setTitle] = useState(lesson?.title || '');
   const [passMark, setPassMark] = useState(lesson?.pass_mark || 80);
-  const [url, setUrl] = useState(lesson?.s3_key || lesson?.content || lesson?.cloudfront_url || '');
-  const [duration, setDuration] = useState(lesson?.duration_secs ? Math.round(lesson.duration_secs / 60) : '');
-  const [uploadMode, setUploadMode] = useState('link'); // 'link' or 'upload'
+  const [url, setUrl] = useState(initialUrl);
+  const [duration, setDuration] = useState(lesson?.duration_secs ? Math.max(1, Math.round(lesson.duration_secs / 60)) : '');
+  const [durationSecs, setDurationSecs] = useState(lesson?.duration_secs || undefined);
+  const [fileSize, setFileSize] = useState(lesson?.file_size || undefined);
+  const [uploadedFileName, setUploadedFileName] = useState('');
+  const [uploadMode, setUploadMode] = useState(hasExternalUrl ? 'link' : 'upload'); // 'link' or 'upload'
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [createdQuizLesson, setCreatedQuizLesson] = useState(null);
   const fileInputRef = useRef(null);
 
   const activeLesson = createdQuizLesson || lesson;
+  const isLegacyPlaceholder = isLegacyPlaceholderUrl(url);
+  const isLocalMedia = Boolean(url && url.startsWith('/api/v1/storage/media/'));
 
   // Live Query for Quiz and its Questions/Answers to ensure instant UI updates
   const { data: liveQuiz } = useQuery({
@@ -36,17 +51,35 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
   const quizObj = liveQuiz || activeLesson;
   const questionsList = quizObj?.questions || [];
 
-  const handleFileUpload = (e) => {
+  const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setIsUploading(true);
-    setTimeout(() => {
-      const fakeS3Url = `https://s3.amazonaws.com/aafcareconnect/uploads/${Date.now()}-${file.name.replace(/\s+/g, '-')}`;
-      setUrl(fakeS3Url);
+    setUploadProgress(0);
+    try {
+      const folder = type === 'VIDEO' ? 'videos' : 'documents';
+      if (type === 'VIDEO') {
+        const secs = await readVideoDuration(file);
+        if (secs && secs > 0) {
+          setDurationSecs(secs);
+          setDuration(Math.max(1, Math.round(secs / 60)));
+        }
+      }
+      const { url: mediaUrl } = await uploadFileInChunks(file, folder, setUploadProgress);
+      setUrl(mediaUrl);
+      setFileSize(file.size);
+      setUploadedFileName(file.name);
+      toast({ title: 'Uploaded to server storage', description: `${file.name} is ready to save.` });
+    } catch (err) {
+      const errData = err.response?.data?.error;
+      const msg = (typeof errData === 'string' ? errData : errData?.message) || err.message || 'File upload failed';
+      toast({ title: 'Upload Failed', description: msg, variant: 'destructive' });
+    } finally {
       setIsUploading(false);
-      toast({ title: "File uploaded successfully" });
-    }, 1500);
+      setUploadProgress(0);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const createInitialQuizMutation = useMutation({
@@ -74,25 +107,33 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
 
   const saveMutation = useMutation({
     mutationFn: () => {
+      const trimmedUrl = url.trim();
       let endpoint = '';
-      let payload = { title, sort_order: activeLesson?.sort_order || 0 };
+      let payload = { title: title.trim(), sort_order: activeLesson?.sort_order || 0 };
 
       if (type === 'VIDEO') {
         endpoint = 'videos';
-        payload.s3_key = url;
-        if (duration && parseInt(duration) > 0) {
-          payload.duration_secs = parseInt(duration) * 60;
+        payload.s3_key = trimmedUrl;
+        if (duration && parseInt(duration, 10) > 0) {
+          payload.duration_secs = durationSecs && Math.max(1, Math.round(durationSecs / 60)) === parseInt(duration, 10)
+            ? durationSecs
+            : parseInt(duration, 10) * 60;
+        } else if (durationSecs && durationSecs > 0) {
+          payload.duration_secs = durationSecs;
         }
       } else if (type === 'DOCUMENT' || type === 'DOWNLOAD') {
         endpoint = 'documents';
-        payload.s3_key = url || 'dummy-url';
+        payload.s3_key = trimmedUrl;
         payload.file_type = type === 'DOWNLOAD' ? 'ZIP' : 'PDF';
+        if (fileSize && fileSize > 0) {
+          payload.file_size = fileSize;
+        }
       } else if (type === 'RICH_TEXT' || type === 'EXTERNAL_LINK') {
         endpoint = 'rich-text';
-        payload.content = url;
+        payload.content = trimmedUrl;
       } else if (type === 'QUIZ') {
         endpoint = 'quizzes';
-        payload.pass_mark = parseInt(passMark) || 80;
+        payload.pass_mark = parseInt(passMark, 10) || 80;
       }
 
       if (activeLesson?.id) {
@@ -235,28 +276,48 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
                     ref={fileInputRef} 
                     className="hidden" 
                     onChange={handleFileUpload}
-                    accept={type === 'VIDEO' ? 'video/*' : type === 'DOWNLOAD' ? '.zip,.rar' : '.pdf,.doc,.docx'}
+                    accept={type === 'VIDEO' ? 'video/mp4,video/webm,video/quicktime,video/*' : type === 'DOWNLOAD' ? '.zip,.rar,.pdf' : '.pdf,application/pdf'}
                   />
                   {isUploading ? (
-                    <div className="flex flex-col items-center gap-2 text-slate-500">
+                    <div className="flex flex-col items-center gap-2 text-slate-600">
                       <Loader2 size={24} className="animate-spin text-blue-600" />
-                      <span className="text-sm font-medium">Uploading file...</span>
+                      <span className="text-sm font-medium">Uploading to local storage ({uploadProgress}%)...</span>
+                      <div className="w-48 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-full bg-blue-600 transition-all duration-150" style={{ width: `${uploadProgress}%` }} />
+                      </div>
                     </div>
-                  ) : url && url.includes('amazonaws.com') ? (
-                    <div className="flex flex-col items-center gap-2 text-emerald-600">
-                      <CheckCircle2 size={24} />
-                      <span className="text-sm font-medium break-all">{url.split('/').pop()}</span>
-                      <span className="text-xs text-slate-400 mt-1">Click to upload a different file</span>
+                  ) : isLegacyPlaceholder ? (
+                    <div className="flex flex-col items-center gap-2 text-amber-700">
+                      <AlertTriangle size={24} className="text-amber-500" />
+                      <span className="text-sm font-semibold">Un-uploaded legacy S3 placeholder detected</span>
+                      <span className="text-xs text-amber-600">Click here to upload a real file to server storage</span>
+                    </div>
+                  ) : isLocalMedia || (url && uploadMode === 'upload') ? (
+                    <div className="flex flex-col items-center gap-2 text-emerald-700">
+                      <CheckCircle2 size={24} className="text-emerald-600" />
+                      <span className="text-sm font-semibold break-all">{uploadedFileName || url.split('/').pop()}</span>
+                      <span className="text-xs text-slate-500">Saved on server storage — click to replace file</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-slate-500">
                       <UploadCloud size={24} className="text-slate-400 group-hover:text-blue-500" />
-                      <span className="text-sm font-medium text-slate-700">Click to browse or drag and drop</span>
+                      <span className="text-sm font-medium text-slate-700">Click to select file from your device</span>
                       <span className="text-xs text-slate-400">
-                        {type === 'VIDEO' ? 'MP4, WebM up to 500MB' : type === 'DOWNLOAD' ? 'ZIP, RAR up to 50MB' : 'PDF, DOCX up to 10MB'}
+                        {type === 'VIDEO' ? 'MP4, WebM, MOV saved to server storage' : type === 'DOWNLOAD' ? 'ZIP, RAR, PDF saved to server storage' : 'PDF saved to server storage'}
                       </span>
                     </div>
                   )}
+                </div>
+              )}
+
+              {type === 'VIDEO' && isLocalMedia && !isUploading && (
+                <div className="mt-3 rounded-xl overflow-hidden border border-slate-200 bg-black">
+                  <video
+                    src={resolveMediaUrl(url)}
+                    controls
+                    preload="metadata"
+                    className="w-full max-h-48 object-contain"
+                  />
                 </div>
               )}
             </div>
@@ -390,7 +451,8 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
             <button 
               onClick={() => saveMutation.mutate()} 
               disabled={
-                title.trim().length < 2 || 
+                isUploading ||
+                title.trim().length < 3 || 
                 ((type === 'VIDEO' || type === 'DOCUMENT' || type === 'DOWNLOAD') && !url.trim()) ||
                 saveMutation.isPending
               }

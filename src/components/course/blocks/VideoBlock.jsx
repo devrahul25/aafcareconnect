@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { resolveMediaUrl, isLegacyPlaceholderUrl } from "@/lib/chunkedUpload";
 import {
   Play,
   Pause,
@@ -88,7 +89,7 @@ export default function VideoBlock({
   const completedFiredRef = useRef(Boolean(isCompleted));
   const lastTimeUpdateRef = useRef(0);
 
-  const normalizedUrl = useMemo(() => (url || "").trim(), [url]);
+  const normalizedUrl = useMemo(() => resolveMediaUrl(url), [url]);
   const ytId = useMemo(() => parseYouTubeId(normalizedUrl), [normalizedUrl]);
   const vimeoId = useMemo(() => parseVimeoId(normalizedUrl), [normalizedUrl]);
   const isNativeVideo = Boolean(normalizedUrl && !ytId && !vimeoId);
@@ -356,7 +357,7 @@ export default function VideoBlock({
             onSeeking={handleNativeSeeking}
             onEnded={handleNativeEnded}
             onError={() => {
-              if (normalizedUrl.startsWith("https://s3.amazonaws.com/aafcareconnect/")) {
+              if (isLegacyPlaceholderUrl(normalizedUrl)) {
                 setMediaError(
                   "This video file URL is an un-uploaded placeholder. Please re-upload the video in Course Builder."
                 );

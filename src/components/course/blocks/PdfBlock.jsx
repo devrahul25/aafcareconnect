@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { resolveMediaUrl, isLegacyPlaceholderUrl } from "@/lib/chunkedUpload";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -80,7 +81,7 @@ export default function PdfBlock({
   requireFullScroll = true,
   onDocumentComplete,
 }) {
-  const normalizedUrl = (url || "").trim();
+  const normalizedUrl = resolveMediaUrl(url);
   const scrollRef = useRef(null);
   const maxScrollPctRef = useRef(isCompleted ? 100 : 0);
   const completedFiredRef = useRef(Boolean(isCompleted));
@@ -124,7 +125,7 @@ export default function PdfBlock({
       return undefined;
     }
 
-    if (normalizedUrl.startsWith("https://s3.amazonaws.com/aafcareconnect/")) {
+    if (isLegacyPlaceholderUrl(normalizedUrl)) {
       setLoading(false);
       setPdfDoc(null);
       setError(

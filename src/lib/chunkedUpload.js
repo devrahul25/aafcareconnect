@@ -1,6 +1,42 @@
 import { apiClient } from "@/api/apiClient";
 
-const CHUNK_SIZE = 512 * 1024; // 512KB per chunk
+const CHUNK_SIZE = 384 * 1024; // 384KB raw (~512KB base64 JSON payload)
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+
+export function isLegacyPlaceholderUrl(url) {
+  return Boolean(url && String(url).trim().startsWith("https://s3.amazonaws.com/aafcareconnect/"));
+}
+
+export function resolveMediaUrl(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return "";
+  if (url.startsWith("/api/") && API_BASE) {
+    return `${API_BASE.replace(/\/$/, "")}${url}`;
+  }
+  return url;
+}
+
+export function readVideoDuration(file) {
+  return new Promise((resolve) => {
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const vid = document.createElement("video");
+      vid.preload = "metadata";
+      vid.onloadedmetadata = () => {
+        const secs = isFinite(vid.duration) && vid.duration > 0 ? Math.round(vid.duration) : undefined;
+        URL.revokeObjectURL(objectUrl);
+        resolve(secs);
+      };
+      vid.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(undefined);
+      };
+      vid.src = objectUrl;
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
 
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);

@@ -3,29 +3,7 @@ import { UploadCloud, CheckCircle2, Link as LinkIcon, FileVideo, Loader2, AlertT
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/apiClient';
 import { toast } from '@/components/ui/use-toast';
-import { uploadFileInChunks } from '@/lib/chunkedUpload';
-
-function readVideoDuration(file) {
-  return new Promise((resolve) => {
-    try {
-      const objectUrl = URL.createObjectURL(file);
-      const vid = document.createElement('video');
-      vid.preload = 'metadata';
-      vid.onloadedmetadata = () => {
-        const secs = isFinite(vid.duration) && vid.duration > 0 ? Math.round(vid.duration) : undefined;
-        URL.revokeObjectURL(objectUrl);
-        resolve(secs);
-      };
-      vid.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        resolve(undefined);
-      };
-      vid.src = objectUrl;
-    } catch {
-      resolve(undefined);
-    }
-  });
-}
+import { uploadFileInChunks, readVideoDuration, resolveMediaUrl, isLegacyPlaceholderUrl } from '@/lib/chunkedUpload';
 
 export default function VideoModuleUI({ section, courseId }) {
   const queryClient = useQueryClient();
@@ -36,7 +14,7 @@ export default function VideoModuleUI({ section, courseId }) {
   const [uploadProgress, setUploadProgress] = useState(0);
   const fileInputRef = useRef(null);
 
-  const isLegacyPlaceholder = Boolean(video?.s3_key && video.s3_key.startsWith('https://s3.amazonaws.com/aafcareconnect/'));
+  const isLegacyPlaceholder = isLegacyPlaceholderUrl(video?.s3_key);
 
   const saveMutation = useMutation({
     mutationFn: ({ videoUrl, durationSecs }) => {
@@ -179,7 +157,7 @@ export default function VideoModuleUI({ section, courseId }) {
 
             {!isLegacyPlaceholder && (video.s3_key.startsWith('/api/v1/storage/media/') || /\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(video.s3_key)) && (
               <video
-                src={video.s3_key}
+                src={resolveMediaUrl(video.s3_key)}
                 controls
                 preload="metadata"
                 className="w-full max-h-52 rounded-lg bg-black mb-4"
