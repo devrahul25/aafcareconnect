@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { X, Download, CheckCircle2, Shield, QrCode, ExternalLink, Award, AlertTriangle, Clock, RefreshCw, Loader2 } from "lucide-react";
 import { fmt, daysUntil } from "@/lib/cpdData";
 import confetti from "canvas-confetti";
@@ -7,6 +7,7 @@ import { downloadCertificateFromElement } from "@/lib/certificatePdf";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
+import { toast } from "@/components/ui/use-toast";
 
 const STATUS_CFG = {
   valid:         { bg: "bg-emerald-600", label: "VERIFIED & VALID",    icon: CheckCircle2 },
@@ -37,11 +38,35 @@ export default function CertificateViewer({ cert, onClose }) {
     }
   }, []);
 
-  const handleDownload = async () => {
+  const autoDownloadedRef = useRef(false);
+
+  const handleDownload = useCallback(async () => {
     setDownloading(true);
-    await downloadCertificateFromElement(`viewer-cert-${cert.certId || 'doc'}`, `CPD_Certificate_${cert.certId || 'cert'}.pdf`);
-    setDownloading(false);
-  };
+    try {
+      const safeTitle = String(cert?.title || cert?.certId || "Certificate").replace(/[\\/:*?"<>|]/g, "-");
+      await downloadCertificateFromElement(`viewer-cert-${cert.certId || 'doc'}`, `Certificate - ${safeTitle}.pdf`);
+    } catch (err) {
+      console.error("Failed to download certificate:", err);
+      toast({
+        title: "Download Failed",
+        description: "Unable to generate certificate PDF. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setDownloading(false);
+    }
+  }, [cert]);
+
+  useEffect(() => {
+    if (cert?.autoDownload && !autoDownloadedRef.current) {
+      autoDownloadedRef.current = true;
+      const t = setTimeout(() => {
+        handleDownload();
+      }, 350);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [cert?.autoDownload, handleDownload]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">

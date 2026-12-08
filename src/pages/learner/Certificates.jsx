@@ -186,13 +186,13 @@ export default function Certificates() {
                     <td className="px-4 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <button
-                          onClick={() => setSelectedCert({ ...c, person: learnerName })}
+                          onClick={() => setSelectedCert({ ...c, person: learnerName, autoDownload: false })}
                           className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <FileText size={14} /> View
                         </button>
                         <button
-                          onClick={() => setSelectedCert({ ...c, person: learnerName })}
+                          onClick={() => setSelectedCert({ ...c, person: learnerName, autoDownload: true })}
                           className="px-3 py-1.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Download size={14} /> PDF

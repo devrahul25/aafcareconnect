@@ -6,6 +6,7 @@ import { downloadCertificateFromElement } from "@/lib/certificatePdf";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
+import { toast } from "@/components/ui/use-toast";
 
 export default function CertificateScreen({ course, learnerName, organisationName, organisationLogo }) {
   const { user } = useAuth();
@@ -40,9 +41,19 @@ export default function CertificateScreen({ course, learnerName, organisationNam
   const handleDownload = async () => {
     if (downloading) return;
     setDownloading(true);
-    const safeTitle = String(course?.title || "Completion").replace(/[\\/:*?"<>|]/g, "-");
-    await downloadCertificateFromElement("learner-course-certificate", `Certificate - ${safeTitle}.pdf`);
-    setDownloading(false);
+    try {
+      const safeTitle = String(course?.certificate_title || course?.title || "Completion").replace(/[\\/:*?"<>|]/g, "-");
+      await downloadCertificateFromElement("learner-course-certificate", `Certificate - ${safeTitle}.pdf`);
+    } catch (err) {
+      console.error("Failed to download certificate:", err);
+      toast({
+        title: "Download Failed",
+        description: "Unable to generate certificate PDF. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setDownloading(false);
+    }
   };
 
   return (
@@ -65,7 +76,7 @@ export default function CertificateScreen({ course, learnerName, organisationNam
                 <CertificateTemplate
                   id="learner-course-certificate"
                   learnerName={learnerName || "Learner"}
-                  courseTitle={course?.title || "Training Course"}
+                  courseTitle={course?.certificate_title || course?.title || "Training Course"}
                   organisationName={effectiveOrgName}
                   organisationLogo={effectiveOrgLogo}
                   issueDate={new Date()}

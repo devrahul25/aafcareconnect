@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId, useState, useEffect } from "react";
 
 export function formatCertDate(d) {
   if (!d) {
@@ -31,6 +31,14 @@ export default function CertificateTemplate({
   scale = 1,
   id = "printable-certificate",
 }) {
+  const rawUid = useId();
+  const gradId = `goldGrad-${rawUid.replace(/:/g, "")}`;
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [organisationLogo]);
+
   const formattedDate = formatCertDate(issueDate);
   const numericHours = typeof cpdHours === "number" ? cpdHours : parseFloat(String(cpdHours || "0"));
   const formattedDuration = !isNaN(numericHours)
@@ -138,11 +146,12 @@ export default function CertificateTemplate({
         <div className="flex items-center justify-between gap-4">
           {/* Top Left: Organisation Logo or Crest */}
           <div className="w-[180px] h-[58px] flex items-center justify-start">
-            {organisationLogo ? (
+            {organisationLogo && !logoFailed ? (
               <img
                 src={organisationLogo}
                 alt={organisationName}
                 crossOrigin="anonymous"
+                onError={() => setLogoFailed(true)}
                 className="max-h-[54px] max-w-[170px] object-contain"
               />
             ) : (
@@ -327,7 +336,7 @@ export default function CertificateTemplate({
             <div className="relative w-24 h-24 flex items-center justify-center">
               <svg className="w-24 h-24" viewBox="0 0 100 100">
                 <defs>
-                  <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stopColor="#FBF5B7" />
                     <stop offset="28%" stopColor="#D4AF37" />
                     <stop offset="55%" stopColor="#AA771C" />
@@ -335,7 +344,7 @@ export default function CertificateTemplate({
                     <stop offset="100%" stopColor="#FDF0A6" />
                   </linearGradient>
                 </defs>
-                <circle cx="50" cy="50" r="46" fill="url(#goldGrad)" stroke="#9A721C" strokeWidth="1.5" />
+                <circle cx="50" cy="50" r="46" fill={`url(#${gradId})`} stroke="#9A721C" strokeWidth="1.5" />
                 <circle cx="50" cy="50" r="40" fill="none" stroke="#FAF0CA" strokeWidth="1.2" strokeDasharray="2.5 2.5" />
                 <circle cx="50" cy="50" r="31" fill="none" stroke="#6E4E12" strokeWidth="0.9" strokeOpacity="0.65" />
               </svg>
