@@ -47,6 +47,15 @@ const ORG_NAV_ITEMS = [
   { icon: BookOpen,        label: "My Learning",           path: "/learner/learning",       isLearnerOnly: true },
 ];
 
+/**
+ * Navigation items exclusively for Learners
+ */
+const LEARNER_NAV_ITEMS = [
+  { icon: LayoutDashboard, label: "Dashboard",     path: "/dashboard" },
+  { icon: Bell,            label: "Notifications", path: "/learner/notifications" },
+  { icon: BookOpen,        label: "My Learning",   path: "/learner/learning" },
+];
+
 const COMING_SOON = [
   { icon: FileText,  label: "Form F Hub"      },
   { icon: Users,     label: "Recruitment CRM" },
@@ -58,6 +67,7 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
   const location = useLocation();
   const { logout, hasRole, hasPermission } = useAuth();
   const isSuperAdmin = hasRole("super_admin") || user?.role === "super_admin";
+  const isLearner = !isSuperAdmin && !hasRole("trainer") && (!user?.role || user?.role === "learner");
 
   const { data: orgResponse } = useQuery({
     queryKey: ['organization', user?.organization_id],
@@ -66,9 +76,11 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
   });
   const organization = isSuperAdmin ? null : orgResponse?.data;
 
-  // Dynamically build visible items based on permissions
+  // Dynamically build visible items based on role & permissions
   const visibleItems = isSuperAdmin
     ? SUPER_ADMIN_NAV_ITEMS
+    : isLearner
+    ? LEARNER_NAV_ITEMS
     : ORG_NAV_ITEMS.filter((item) => {
         // If it requires a specific permission
         if (item.requiredPermission) {
