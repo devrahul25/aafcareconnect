@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { X, Download, CheckCircle2, Shield, QrCode, ExternalLink, Award, AlertTriangle, Clock, RefreshCw, Loader2 } from "lucide-react";
+import { X, Download, CheckCircle2, AlertTriangle, Clock, RefreshCw, Loader2 } from "lucide-react";
 import { fmt, daysUntil } from "@/lib/cpdData";
 import confetti from "canvas-confetti";
 import CertificateTemplate from "@/components/course/CertificateTemplate";
@@ -104,26 +104,6 @@ export default function CertificateViewer({ cert, onClose }) {
             </div>
           </div>
 
-          {/* Verification + actions */}
-          <div className="grid grid-cols-2 gap-3 mb-5">
-            <div className="bg-slate-50 rounded-xl p-3 flex items-center gap-3">
-              <QrCode size={18} className="text-slate-500 flex-shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-slate-700">QR Verification</p>
-                <p className="text-[10px] text-slate-400">Scannable at any inspection</p>
-              </div>
-            </div>
-            <div className={`rounded-xl p-3 flex items-center gap-3 ${cert.verified ? "bg-emerald-50" : "bg-amber-50"}`}>
-              <Shield size={18} className={cert.verified ? "text-emerald-600" : "text-amber-600"} />
-              <div>
-                <p className={`text-xs font-semibold ${cert.verified ? "text-emerald-700" : "text-amber-700"}`}>
-                  {cert.verified ? "Manager Verified" : "Pending Verification"}
-                </p>
-                <p className="text-[10px] text-slate-400">{cert.verified ? "Approved for compliance" : "Awaiting approval"}</p>
-              </div>
-            </div>
-          </div>
-
           {/* Action buttons */}
           <div className="flex gap-3">
             <button
@@ -133,9 +113,6 @@ export default function CertificateViewer({ cert, onClose }) {
             >
               {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
               {downloading ? "Generating PDF…" : "Download Certificate"}
-            </button>
-            <button className="h-11 px-4 text-sm font-semibold border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-2 transition-colors">
-              <ExternalLink size={14} /> Share
             </button>
             {cert.status === "expired" && (
               <button className="h-11 px-4 text-sm font-semibold bg-red-600 text-white rounded-xl hover:bg-red-500 flex items-center justify-center gap-2 transition-colors">

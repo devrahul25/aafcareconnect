@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import { Link } from "react-router-dom";
-import { Play, CheckCircle2, Clock, BookOpen, Loader2 } from "lucide-react";
+import { Play, CheckCircle2, Clock, BookOpen, Loader2, Award } from "lucide-react";
+import CertificateViewer from "@/components/cpd/CertificateViewer";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
@@ -9,6 +10,7 @@ import { apiClient } from "@/api/apiClient";
 export default function MyLearning() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("inProgress");
+  const [selectedCert, setSelectedCert] = useState(null);
   const didAutoSelectTab = useRef(false);
 
   const { data: enrolments = [], isLoading } = useQuery({
@@ -16,6 +18,59 @@ export default function MyLearning() {
     queryFn: () => apiClient.get(`/course-enrolments?userId=${user?.id}`).then(res => res.data.data || []),
     enabled: !!user?.id
   });
+
+  const { data: cpdCerts = [] } = useQuery({
+    queryKey: ['learner-certificates', user?.id],
+    queryFn: () => apiClient.get(`/cpd-certificates?user_id=${user?.id}`).then(res => res.data.data || []),
+    enabled: !!user?.id
+  });
+
+  const handleOpenCertificate = (enrolment) => {
+    const course = enrolment.course || {};
+    const certTitle = (course.certificate_title || course.title || "Training Course").trim();
+    const matchedCpd = cpdCerts.find((c) => {
+      const t = (c.title || "").trim().toLowerCase();
+      return t === certTitle.toLowerCase() || t === (course.title || "").trim().toLowerCase();
+    });
+
+    const issueDate = matchedCpd?.issue_date || matchedCpd?.created_at || enrolment.completed_date || enrolment.updated_at;
+    let expiryDate = matchedCpd?.expiry_date || null;
+    if (!expiryDate && issueDate && Number(course.expiry_months) > 0) {
+      const exp = new Date(issueDate);
+      exp.setMonth(exp.getMonth() + Number(course.expiry_months));
+      expiryDate = exp.toISOString();
+    }
+
+    const hours =
+      Number(matchedCpd?.cpd_hours) > 0
+        ? Number(matchedCpd.cpd_hours)
+        : Number(course.cpd_hours) > 0
+        ? Number(course.cpd_hours)
+        : Number(course.duration_minutes) > 0
+        ? Number((Number(course.duration_minutes) / 60).toFixed(1))
+        : 0;
+
+    const isExpired =
+      matchedCpd?.status === "EXPIRED" ||
+      (expiryDate ? new Date(expiryDate) < new Date() : false);
+
+    setSelectedCert({
+      certId: matchedCpd
+        ? `CERT-${String(matchedCpd.id).substring(0, 8).toUpperCase()}`
+        : `ENR-${String(enrolment.id).substring(0, 8).toUpperCase()}`,
+      title: certTitle,
+      person: user?.full_name || "Learner",
+      provider: matchedCpd?.provider || "AAF CareConnect",
+      issued: issueDate,
+      expiry: expiryDate,
+      status: isExpired ? "expired" : "valid",
+      hours,
+      level: course.level || "Foundation",
+      category: matchedCpd?.category || course.category || "General",
+      verified: matchedCpd ? Boolean(matchedCpd.verified) : true,
+      autoDownload: false,
+    });
+  };
 
   const COURSES = {
     inProgress: enrolments.filter(e => e.status === 'IN_PROGRESS'),
@@ -117,8 +172,12 @@ export default function MyLearning() {
 
               <div className="p-4 bg-slate-50 border-t border-slate-100">
                 {activeTab === 'completed' ? (
-                  <button className="w-full h-9 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center gap-2">
-                    View Certificate
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCertificate(enrolment)}
+                    className="w-full h-9 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Award size={14} className="text-emerald-600" /> View Certificate
                   </button>
                 ) : (
                   <Link to={`/learning-hub/course/${course.id}`} className="w-full h-9 text-sm font-semibold bg-blue-600 rounded-lg text-white hover:bg-blue-700 transition-colors flex items-center justify-center gap-2">
@@ -130,6 +189,10 @@ export default function MyLearning() {
           );
         })}
       </div>
+
+      {selectedCert && (
+        <CertificateViewer cert={selectedCert} onClose={() => setSelectedCert(null)} />
+      )}
     </div>
   );
 }
