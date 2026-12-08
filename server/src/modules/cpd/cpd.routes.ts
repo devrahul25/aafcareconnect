@@ -5,6 +5,9 @@ import { tenantContext } from '../../middleware/tenantContext';
 
 const router = Router();
 
+// Public QR/link certificate verification endpoint
+router.get('/verify/:code', controller.verifyCertificate);
+
 router.use(requireAuth, tenantContext);
 
 router.get('/', controller.listCertificates);

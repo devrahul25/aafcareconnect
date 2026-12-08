@@ -23,6 +23,7 @@ import ProfessionalPassport from "@/pages/ProfessionalPassport";
 import ProPassport from "@/pages/ProPassport";
 import ProPassportMember from "@/pages/ProPassportMember";
 import ComplianceHub from "@/pages/ComplianceHub";
+import VerifyCertificate from "@/pages/VerifyCertificate";
 
 // Super Admin Pages
 import SAOrganisations from "@/pages/superadmin/Organisations";
@@ -100,6 +101,8 @@ const AuthenticatedApp = () => {
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify" element={<VerifyCertificate />} />
+      <Route path="/verify/:certNumber" element={<VerifyCertificate />} />
 
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/learning-hub/course/:courseId" element={<CoursePlayer />} />

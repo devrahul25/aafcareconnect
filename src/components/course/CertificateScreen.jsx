@@ -12,6 +12,7 @@ export default function CertificateScreen({ course, learnerName, organisationNam
   const { user } = useAuth();
   const [downloading, setDownloading] = useState(false);
   const certIdRef = useRef(course?.cert_id || `AAF-ORG-2026-${Math.floor(100000 + Math.random() * 900000)}`);
+  const effectiveCertId = course?.cert_id || certIdRef.current;
 
   const { data: orgRes } = useQuery({
     queryKey: ["organization", user?.organization_id],
@@ -83,7 +84,7 @@ export default function CertificateScreen({ course, learnerName, organisationNam
                   level={course?.level || "Foundation"}
                   category={course?.category || "General"}
                   cpdHours={earnedCpd}
-                  certNumber={certIdRef.current}
+                  certNumber={effectiveCertId}
                 />
               </div>
             </div>

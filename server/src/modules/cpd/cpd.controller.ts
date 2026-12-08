@@ -113,3 +113,123 @@ export const deleteCertificate = asyncHandler(async (req: Request, res: Response
 
     sendResponse(res, 204, null);
 });
+
+export const verifyCertificate = asyncHandler(async (req: Request, res: Response) => {
+    const rawCode = String(req.params.code || '').trim();
+    if (!rawCode) {
+        return res.status(400).json({ success: false, error: 'Certificate ID is required' });
+    }
+
+    const upper = rawCode.toUpperCase();
+    const isEnrPrefix = upper.startsWith('ENR-');
+    const isCertPrefix = upper.startsWith('CERT-');
+    const hexPart = (isEnrPrefix ? upper.slice(4) : isCertPrefix ? upper.slice(5) : upper).toLowerCase();
+
+    if (!/^[0-9a-f-]{6,36}$/.test(hexPart)) {
+        return res.status(404).json({ success: false, error: 'Certificate not found' });
+    }
+
+    const now = new Date();
+    const computeStatus = (expiry: Date | null, existingStatus?: string): 'valid' | 'expiring_soon' | 'expired' => {
+        if (existingStatus === 'EXPIRED') return 'expired';
+        if (expiry && expiry < now) return 'expired';
+        if (expiry) {
+            const days = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (days <= 90) return 'expiring_soon';
+        }
+        return existingStatus === 'EXPIRING_SOON' ? 'expiring_soon' : 'valid';
+    };
+
+    if (!isEnrPrefix) {
+        const cpdCert = await prisma.cPDCertificate.findFirst({
+            where: { id: { startsWith: hexPart, mode: 'insensitive' } },
+            include: { user: { select: { full_name: true } } },
+        });
+
+        if (cpdCert) {
+            const org = await prisma.organization.findUnique({
+                where: { id: cpdCert.organization_id },
+                select: { name: true, logo_url: true, certificate_logo_url: true },
+            });
+            const expiry = cpdCert.expiry_date ? new Date(cpdCert.expiry_date) : null;
+            return sendResponse(res, 200, {
+                certificate_number: `CERT-${String(cpdCert.id).substring(0, 8).toUpperCase()}`,
+                title: cpdCert.title,
+                holder_name: cpdCert.user?.full_name || 'Learner',
+                organisation_name: org?.name || cpdCert.provider || 'AAF CareConnect',
+                organisation_logo: org?.certificate_logo_url || org?.logo_url || null,
+                category: cpdCert.category || 'General',
+                level: 'Foundation',
+                cpd_hours: Number(cpdCert.cpd_hours) || 0,
+                issued_at: cpdCert.issue_date || cpdCert.created_at,
+                expires_at: cpdCert.expiry_date,
+                status: computeStatus(expiry, cpdCert.status),
+                verified: Boolean(cpdCert.verified),
+            });
+        }
+    }
+
+    if (!isCertPrefix) {
+        const enrolment = await prisma.courseEnrolment.findFirst({
+            where: {
+                id: { startsWith: hexPart, mode: 'insensitive' },
+                status: 'COMPLETED',
+            },
+            include: {
+                user: { select: { full_name: true } },
+                course: {
+                    select: {
+                        title: true,
+                        certificate_title: true,
+                        certificate_enabled: true,
+                        category: true,
+                        level: true,
+                        cpd_hours: true,
+                        duration_minutes: true,
+                        expiry_months: true,
+                        organization: {
+                            select: {
+                                name: true,
+                                logo_url: true,
+                                certificate_logo_url: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        if (enrolment && enrolment.course && enrolment.course.certificate_enabled !== false) {
+            const course = enrolment.course;
+            const issueDate = enrolment.completed_date || enrolment.updated_at;
+            let expiryDate: Date | null = null;
+            if (issueDate && course.expiry_months && Number(course.expiry_months) > 0) {
+                expiryDate = new Date(issueDate);
+                expiryDate.setMonth(expiryDate.getMonth() + Number(course.expiry_months));
+            }
+            const hours =
+                Number(course.cpd_hours) > 0
+                    ? Number(course.cpd_hours)
+                    : course.duration_minutes && Number(course.duration_minutes) > 0
+                    ? Number((Number(course.duration_minutes) / 60).toFixed(1))
+                    : 0;
+
+            return sendResponse(res, 200, {
+                certificate_number: `ENR-${String(enrolment.id).substring(0, 8).toUpperCase()}`,
+                title: (course.certificate_title || course.title || 'Training Course').trim(),
+                holder_name: enrolment.user?.full_name || 'Learner',
+                organisation_name: course.organization?.name || 'AAF CareConnect',
+                organisation_logo: course.organization?.certificate_logo_url || course.organization?.logo_url || null,
+                category: course.category || 'General',
+                level: course.level || 'Foundation',
+                cpd_hours: hours,
+                issued_at: issueDate,
+                expires_at: expiryDate,
+                status: computeStatus(expiryDate),
+                verified: true,
+            });
+        }
+    }
+
+    return res.status(404).json({ success: false, error: 'Certificate not found' });
+});

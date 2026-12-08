@@ -287,7 +287,12 @@ export default function CoursePlayer() {
     if (lesson.uiType === "assessment") {
       if (passedCourse) return (
         <CertificateScreen
-          course={transformedCourse}
+          course={{
+            ...transformedCourse,
+            cert_id: enrolmentData?.id
+              ? `ENR-${String(enrolmentData.id).substring(0, 8).toUpperCase()}`
+              : transformedCourse?.cert_id,
+          }}
           learnerName={learnerName}
           organisationName={
             enrolmentData?.course?.organization?.name ||

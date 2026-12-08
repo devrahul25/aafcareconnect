@@ -1,4 +1,5 @@
 import React, { useId, useState, useEffect } from "react";
+import QRCode from "qrcode";
 
 export function formatCertDate(d) {
   if (!d) {
@@ -34,10 +35,38 @@ export default function CertificateTemplate({
   const rawUid = useId();
   const gradId = `goldGrad-${rawUid.replace(/:/g, "")}`;
   const [logoFailed, setLogoFailed] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState("");
 
   useEffect(() => {
     setLogoFailed(false);
   }, [organisationLogo]);
+
+  const verifyOrigin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "https://aafcareconnect.com";
+  const verifyPath = `/verify/${encodeURIComponent(certNumber || "")}`;
+  const verifyFullUrl = `${verifyOrigin}${verifyPath}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!certNumber) return undefined;
+    QRCode.toDataURL(verifyFullUrl, {
+      width: 140,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0A2540", light: "#FFFFFF" },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [certNumber, verifyFullUrl]);
 
   const formattedDate = formatCertDate(issueDate);
   const numericHours = typeof cpdHours === "number" ? cpdHours : parseFloat(String(cpdHours || "0"));
@@ -380,31 +409,16 @@ export default function CertificateTemplate({
         <div className="flex items-end justify-between font-sans text-[10px] pt-1 px-8">
           {/* Bottom Left: QR Code & Verification */}
           <div className="flex items-center gap-2.5 bg-[#FCFBF7]/90 px-2 py-1 rounded">
-            <div className="w-10 h-10 bg-white p-1 rounded border border-slate-300 flex-shrink-0">
-              <svg viewBox="0 0 25 25" className="w-full h-full text-[#0A2540]" fill="currentColor">
-                <rect x="0" y="0" width="7" height="7" />
-                <rect x="1" y="1" width="5" height="5" fill="white" />
-                <rect x="2" y="2" width="3" height="3" />
-                <rect x="18" y="0" width="7" height="7" />
-                <rect x="19" y="1" width="5" height="5" fill="white" />
-                <rect x="20" y="2" width="3" height="3" />
-                <rect x="0" y="18" width="7" height="7" />
-                <rect x="1" y="19" width="5" height="5" fill="white" />
-                <rect x="2" y="20" width="3" height="3" />
-                <rect x="9" y="2" width="2" height="2" />
-                <rect x="13" y="2" width="3" height="2" />
-                <rect x="9" y="6" width="3" height="2" />
-                <rect x="2" y="10" width="3" height="2" />
-                <rect x="6" y="13" width="2" height="3" />
-                <rect x="10" y="10" width="5" height="5" />
-                <rect x="11" y="11" width="3" height="3" fill="white" />
-                <rect x="18" y="9" width="2" height="4" />
-                <rect x="22" y="10" width="3" height="2" />
-                <rect x="9" y="17" width="3" height="2" />
-                <rect x="13" y="19" width="4" height="2" />
-                <rect x="18" y="17" width="2" height="5" />
-                <rect x="21" y="20" width="3" height="3" />
-              </svg>
+            <div className="w-12 h-12 bg-white p-0.5 rounded border border-slate-300 flex-shrink-0 flex items-center justify-center">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`QR verify ${certNumber}`}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="w-full h-full bg-slate-100 rounded-sm" />
+              )}
             </div>
             <div>
               <p className="font-bold text-[#0A2540] text-[9.5px]">Certificate Verification</p>
