@@ -9,6 +9,7 @@ import CourseInfoTab from "./CourseInfoTab";
 import CurriculumBuilder from "./CurriculumBuilder";
 import CertificateSettings from "./CertificateSettings";
 import CourseSettingsTab from "./CourseSettingsTab";
+import TemplatePreviewModal from "./TemplatePreviewModal";
 
 const getLessons = (section) => {
   if (!section) return [];
@@ -30,6 +31,7 @@ export default function CourseBuilder() {
 
   const [activeTab, setActiveTab] = useState("info");
   const [saveStatus, setSaveStatus] = useState("saved"); // 'saved', 'saving', 'error'
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   // Fetch course data if not new
   const { data: response, isLoading } = useQuery({
@@ -172,7 +174,11 @@ export default function CourseBuilder() {
         </div>
 
         <div className="flex items-center gap-3">
-          <button className="h-9 px-4 text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-2 transition-colors">
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            className="h-9 px-4 text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 flex items-center gap-2 transition-colors"
+          >
             <Play size={16} /> Preview
           </button>
           <div className="relative group">
@@ -239,6 +245,13 @@ export default function CourseBuilder() {
           </div>
         </div>
       </div>
+
+      {previewOpen && (
+        <TemplatePreviewModal
+          course={courseData}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
     </div>
   );
 }

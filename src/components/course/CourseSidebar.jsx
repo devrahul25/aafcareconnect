@@ -13,6 +13,8 @@ export default function CourseSidebar({
   lockedAfterIndex = Infinity,
   onSelect,
   onContinue,
+  onBack,
+  backLabel = "← Back to My Learning",
 }) {
   const total = lessonsTotal(course) || 1;
   const doneCount = completedLessons.size;
@@ -24,9 +26,19 @@ export default function CourseSidebar({
     <aside className="w-72 flex-shrink-0 h-full sidebar flex flex-col">
       {/* Course header */}
       <div className="px-4 py-4 border-b border-white/5 flex-shrink-0">
-        <Link to="/learner/learning" className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 mb-2 font-medium">
-          ← Back to My Learning
-        </Link>
+        {typeof onBack === "function" ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 mb-2 font-medium"
+          >
+            {backLabel}
+          </button>
+        ) : (
+          <Link to="/learner/learning" className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 mb-2 font-medium">
+            {backLabel}
+          </Link>
+        )}
         <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Course</p>
         <h1 className="font-heading font-bold text-white text-sm leading-snug">{course.title}</h1>
         <p className="text-[11px] text-slate-500 mt-1">{course.category} · {course.level}</p>
