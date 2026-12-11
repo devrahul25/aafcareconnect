@@ -14,6 +14,7 @@ export default function TemplatePreviewModal({ course, onClose }) {
   const [currentLessonIdx, setCurrentLessonIdx] = useState(0);
   const [completedLessons, setCompletedLessons] = useState(() => new Set());
   const [passedCourse, setPassedCourse] = useState(false);
+  const [showCertificate, setShowCertificate] = useState(false);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
   const transformedCourse = useMemo(() => {
@@ -137,12 +138,30 @@ export default function TemplatePreviewModal({ course, onClose }) {
   const estimatedTime = remainingMin >= 60 ? `${Math.floor(remainingMin / 60)}h ${remainingMin % 60}m` : `${remainingMin} min`;
 
   const selectLesson = (mi, li) => {
+    setShowCertificate(false);
     setCurrentModuleIdx(mi);
     setCurrentLessonIdx(li);
-    setPassedCourse(false);
+  };
+
+  const advanceNext = () => {
+    let mi = safeModuleIdx;
+    let li = safeLessonIdx + 1;
+    while (mi < transformedCourse.modules.length) {
+      if (transformedCourse.modules[mi]?.lessons[li]) {
+        selectLesson(mi, li);
+        return true;
+      }
+      mi += 1;
+      li = 0;
+    }
+    return false;
   };
 
   const goPrev = () => {
+    if (showCertificate) {
+      setShowCertificate(false);
+      return;
+    }
     let mi = safeModuleIdx;
     let li = safeLessonIdx - 1;
     while (mi >= 0) {
@@ -158,16 +177,16 @@ export default function TemplatePreviewModal({ course, onClose }) {
   };
 
   const goNext = () => {
-    let mi = safeModuleIdx;
-    let li = safeLessonIdx + 1;
-    while (mi < transformedCourse.modules.length) {
-      if (transformedCourse.modules[mi]?.lessons[li]) {
-        selectLesson(mi, li);
-        return;
+    if (isLast) {
+      if (lesson) {
+        const nextSet = new Set(completedLessons).add(lesson.id);
+        setCompletedLessons(nextSet);
       }
-      mi += 1;
-      li = 0;
+      setPassedCourse(true);
+      setShowCertificate(true);
+      return;
     }
+    advanceNext();
   };
 
   const markComplete = () => {
@@ -177,11 +196,14 @@ export default function TemplatePreviewModal({ course, onClose }) {
     if (nextSet.size >= totalLessons) {
       setPassedCourse(true);
     }
+    if (isLast) {
+      setShowCertificate(true);
+    }
   };
 
   const isFirst = safeModuleIdx === 0 && safeLessonIdx === 0;
   const isLast = safeModuleIdx === transformedCourse.modules.length - 1 && safeLessonIdx >= currentMod.lessons.length - 1;
-  const showRightPanel = lesson?.uiType !== "assessment";
+  const showRightPanel = !showCertificate && lesson?.uiType !== "assessment";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-50">
@@ -213,10 +235,6 @@ export default function TemplatePreviewModal({ course, onClose }) {
           completedLessons={completedLessons}
           lockedAfterIndex={Infinity}
           onSelect={selectLesson}
-          onContinue={() => {
-            const next = allLessons.find((l) => !completedLessons.has(l.id));
-            if (next) selectLesson(next._mi, next._li);
-          }}
           onBack={onClose}
           backLabel="← Back to Course Builder"
         />
@@ -240,25 +258,40 @@ export default function TemplatePreviewModal({ course, onClose }) {
 
           <div className="flex flex-1 min-h-0 overflow-hidden">
             <div className="flex flex-1 min-w-0 overflow-hidden">
-              {lesson?.uiType === "assessment" ? (
-                passedCourse ? (
-                  <CertificateScreen
-                    course={transformedCourse}
-                    learnerName={user?.full_name || "Learner Preview"}
-                    organisationName={user?.organization?.name || "AAF CareConnect"}
-                    organisationLogo={user?.organization?.certificate_logo_url || user?.organization?.logo_url}
-                  />
-                ) : (
-                  <CardAssessment
-                    questions={lesson.questions || []}
-                    passMark={lesson.pass_mark || transformedCourse.pass_mark || 80}
-                    courseTitle={transformedCourse.title}
-                    onPass={() => {
-                      setCompletedLessons(new Set(allLessons.map((l) => l.id)));
+              {showCertificate ? (
+                <CertificateScreen
+                  course={transformedCourse}
+                  learnerName={user?.full_name || "Learner Preview"}
+                  organisationName={user?.organization?.name || "AAF CareConnect"}
+                  organisationLogo={user?.organization?.certificate_logo_url || user?.organization?.logo_url}
+                />
+              ) : lesson?.uiType === "assessment" ? (
+                <CardAssessment
+                  key={lesson.id}
+                  questions={lesson.questions || []}
+                  passMark={lesson.pass_mark || transformedCourse.pass_mark || 80}
+                  courseTitle={transformedCourse.title}
+                  isFinalStep={isLast || completedLessons.size >= totalLessons - (completedLessons.has(lesson.id) ? 0 : 1)}
+                  alreadyCompleted={completedLessons.has(lesson.id)}
+                  onPass={() => {
+                    const nextSet = new Set(completedLessons).add(lesson.id);
+                    setCompletedLessons(nextSet);
+                    if (isLast || nextSet.size >= totalLessons) {
                       setPassedCourse(true);
-                    }}
-                  />
-                )
+                      setShowCertificate(true);
+                    } else {
+                      advanceNext();
+                    }
+                  }}
+                  onContinue={() => {
+                    if (isLast || completedLessons.size >= totalLessons) {
+                      setPassedCourse(true);
+                      setShowCertificate(true);
+                    } else {
+                      advanceNext();
+                    }
+                  }}
+                />
               ) : (
                 <LessonContent
                   lesson={lesson}

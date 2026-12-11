@@ -111,6 +111,8 @@ export default function CoursePlayer() {
   const [currentLessonIdx, setCurrentLessonIdx] = useState(0);
   const [completedLessons, setCompletedLessons] = useState(new Set());
   const [passedCourse, setPassedCourse] = useState(false);
+  const [showCertificate, setShowCertificate] = useState(false);
+  const [lastQuizScore, setLastQuizScore] = useState(100);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
   // Initialize completed lessons from backend data on load
@@ -183,20 +185,31 @@ export default function CoursePlayer() {
   );
   const lockedAfterIndex = firstBlockedStepPos === -1 ? Infinity : firstBlockedStepPos;
 
-  const goToNextIncomplete = () => {
-    const next = allLessons.find((l) => !completedLessons.has(l.id));
-    if (!next) return;
-    selectLesson(next._mi, next._li);
-  };
-
   const selectLesson = (mi, li) => {
     const target = allLessons.find((l) => l._mi === mi && l._li === li);
     const targetIdx = allLessons.indexOf(target);
     if (target && !completedLessons.has(target.id) && targetIdx > lockedAfterIndex) {
       return;
     }
+    setShowCertificate(false);
     setCurrentModuleIdx(mi);
     setCurrentLessonIdx(li);
+  };
+
+  const advanceToNextLesson = () => {
+    let mi = currentModuleIdx;
+    let li = currentLessonIdx + 1;
+    while (mi < transformedCourse.modules.length) {
+      if (transformedCourse.modules[mi]?.lessons[li]) {
+        setShowCertificate(false);
+        setCurrentModuleIdx(mi);
+        setCurrentLessonIdx(li);
+        return true;
+      }
+      mi += 1;
+      li = 0;
+    }
+    return false;
   };
 
   const completeCurrentLesson = () => {
@@ -219,73 +232,125 @@ export default function CoursePlayer() {
       syncOverallProgressMutation.mutate(newProgress);
     }
 
-    if (newSet.size >= totalLessons) {
+    if (newSet.size >= totalLessons && !passedCourse) {
       setPassedCourse(true);
       if (enrolmentData?.id) {
-        completeCourseMutation.mutate(100);
+        completeCourseMutation.mutate(lastQuizScore);
       }
     }
+  };
+
+  const finishCourse = () => {
+    if (isCurrentStepBlocked) return;
+    if (lesson && !completedLessons.has(lesson.id)) {
+      const newSet = new Set(completedLessons).add(lesson.id);
+      setCompletedLessons(newSet);
+      const newProgress = Math.min(100, Math.round((newSet.size / totalLessons) * 100));
+
+      updateProgressMutation.mutate({
+        lesson_id: lesson.id,
+        lesson_type: lesson.type,
+        status: 'COMPLETED'
+      });
+
+      if (enrolmentData?.id) {
+        syncOverallProgressMutation.mutate(newProgress);
+      }
+
+      if (newSet.size >= totalLessons && !passedCourse) {
+        setPassedCourse(true);
+        if (enrolmentData?.id) {
+          completeCourseMutation.mutate(lastQuizScore);
+        }
+      }
+    } else if (!passedCourse && completedLessons.size >= totalLessons) {
+      setPassedCourse(true);
+      if (enrolmentData?.id) {
+        completeCourseMutation.mutate(lastQuizScore);
+      }
+    }
+    setShowCertificate(true);
   };
 
   const markComplete = () => {
     if (!lesson || isCurrentStepBlocked) return;
     completeCurrentLesson();
+    if (isLast) {
+      setShowCertificate(true);
+    }
   };
 
   const goPrev = () => {
-    let mi = currentModuleIdx, li = currentLessonIdx - 1;
-    if (li < 0) {
-      mi = mi - 1;
-      if (mi < 0) return;
-      li = transformedCourse.modules[mi].lessons.length - 1;
+    if (showCertificate) {
+      setShowCertificate(false);
+      return;
     }
-    selectLesson(mi, li);
+    let mi = currentModuleIdx, li = currentLessonIdx - 1;
+    while (mi >= 0) {
+      if (li >= 0 && transformedCourse.modules[mi]?.lessons[li]) {
+        selectLesson(mi, li);
+        return;
+      }
+      mi -= 1;
+      if (mi >= 0) {
+        li = (transformedCourse.modules[mi]?.lessons?.length || 1) - 1;
+      }
+    }
   };
 
   const goNext = () => {
     if (isCurrentStepBlocked) return;
-    let mi = currentModuleIdx, li = currentLessonIdx + 1;
-    if (li >= module.lessons.length) {
-      mi = mi + 1;
-      if (mi >= transformedCourse.modules.length) return;
-      li = 0;
+    if (isLast) {
+      finishCourse();
+      return;
     }
-    selectLesson(mi, li);
+    advanceToNextLesson();
   };
 
   const isFirst = currentModuleIdx === 0 && currentLessonIdx === 0;
   const isLast = currentModuleIdx === transformedCourse.modules.length - 1 && currentLessonIdx === module.lessons.length - 1;
 
   const onPassAssessment = async (score = 100) => {
-    // Mark all lessons complete + update progress
-    const newSet = new Set(allLessons.map((l) => l.id));
-    setCompletedLessons(newSet);
-    setPassedCourse(true);
-    
+    setLastQuizScore(score);
+
+    const newSet = new Set(completedLessons);
     if (lesson) {
-        updateProgressMutation.mutate({
-            lesson_id: lesson.id,
-            lesson_type: lesson.type,
-            status: 'COMPLETED',
-            quiz_score: score
-        });
+      newSet.add(lesson.id);
+      setCompletedLessons(newSet);
+      updateProgressMutation.mutate({
+        lesson_id: lesson.id,
+        lesson_type: lesson.type,
+        status: 'COMPLETED',
+        quiz_score: score
+      });
     }
 
+    const newProgress = Math.min(100, Math.round((newSet.size / totalLessons) * 100));
     if (enrolmentData?.id) {
-      syncOverallProgressMutation.mutate(100);
-      completeCourseMutation.mutate(score);
+      syncOverallProgressMutation.mutate(newProgress);
+    }
+
+    const allDone = newSet.size >= totalLessons;
+    if (allDone || isLast) {
+      setPassedCourse(true);
+      setShowCertificate(true);
+      if (enrolmentData?.id) {
+        completeCourseMutation.mutate(score);
+      }
+    } else {
+      advanceToNextLesson();
     }
   };
 
   // Right panel (notes / journal / resources) for every non-assessment lesson
-  const showRightPanel = lesson?.uiType !== "assessment";
+  const showRightPanel = !showCertificate && lesson?.uiType !== "assessment";
 
   // Render the main content based on lesson type
   const renderMain = () => {
     if (!lesson) return <div className="p-8">No content available for this lesson.</div>;
-    
-    if (lesson.uiType === "assessment") {
-      if (passedCourse) return (
+
+    if (showCertificate) {
+      return (
         <CertificateScreen
           course={{
             ...transformedCourse,
@@ -309,12 +374,31 @@ export default function CoursePlayer() {
           }
         />
       );
+    }
+
+    if (lesson.uiType === "assessment") {
+      const wouldCompleteCourse =
+        passedCourse ||
+        isLast ||
+        completedLessons.size >= totalLessons - (isCurrentLessonCompleted ? 0 : 1);
+
       return (
         <CardAssessment
+          key={lesson.id}
           questions={lesson.questions || []}
           passMark={lesson.pass_mark || transformedCourse.pass_mark || 80}
           courseTitle={transformedCourse.title}
+          isFinalStep={wouldCompleteCourse}
+          alreadyCompleted={isCurrentLessonCompleted}
           onPass={onPassAssessment}
+          onContinue={() => {
+            if (wouldCompleteCourse) {
+              setPassedCourse(true);
+              setShowCertificate(true);
+            } else {
+              advanceToNextLesson();
+            }
+          }}
         />
       );
     }
@@ -340,7 +424,6 @@ export default function CoursePlayer() {
         completedLessons={completedLessons}
         lockedAfterIndex={lockedAfterIndex}
         onSelect={selectLesson}
-        onContinue={goToNextIncomplete}
       />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <CourseTopBar
@@ -352,7 +435,7 @@ export default function CoursePlayer() {
           isFirst={isFirst}
           isLast={isLast}
           isCompleted={isCurrentLessonCompleted}
-          disableNext={isCurrentStepBlocked}
+          disableNext={isCurrentStepBlocked || showCertificate}
           disableMarkComplete={isCurrentStepBlocked}
           lockLabel={lesson?.type === "DOCUMENT" ? "Scroll PDF to End" : "Watch Full Video"}
           onPrev={goPrev}

@@ -84,7 +84,7 @@ export default function LessonContent({
           )}
           <button
             onClick={onNext}
-            disabled={isStepBlocked || (isLast && !isCompleted)}
+            disabled={isStepBlocked}
             className="h-10 px-5 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
           >
             {isLast ? "Finish Course" : "Next Lesson"} <ChevronRight size={16} />

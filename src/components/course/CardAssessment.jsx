@@ -133,8 +133,8 @@ function QuestionCard({ q, qi, total, onAnswer }) {
 }
 
 // Results screen
-function ResultsScreen({ score, total, passMark, onRetry, onPass }) {
-  const pct = Math.round((score / total) * 100);
+function ResultsScreen({ score, total, passMark, isFinalStep = true, onRetry, onPass }) {
+  const pct = total > 0 ? Math.round((score / total) * 100) : 100;
   const passed = pct >= passMark;
 
   useMemo(() => {
@@ -158,7 +158,10 @@ function ResultsScreen({ score, total, passMark, onRetry, onPass }) {
           </p>
           {passed ? (
             <div className="flex items-center justify-center gap-2 text-sm font-semibold text-emerald-700 bg-emerald-50 rounded-xl px-4 py-2.5 mb-4">
-              <Award size={16} /> Certificate ready to download · <Zap size={14} className="text-amber-500" /> +300 XP earned
+              <Award size={16} />{" "}
+              {isFinalStep
+                ? <>Certificate ready to download · <Zap size={14} className="text-amber-500" /> +300 XP earned</>
+                : "Quiz passed! Continue to the next step."}
             </div>
           ) : (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-700 mb-4">
@@ -173,7 +176,7 @@ function ResultsScreen({ score, total, passMark, onRetry, onPass }) {
             )}
             {passed && (
               <button onClick={() => onPass && onPass(pct)} className="flex-1 h-10 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 flex items-center justify-center gap-2 transition-colors">
-                Get Certificate <ArrowRight size={14} />
+                {isFinalStep ? "Get Certificate" : "Continue to Next Lesson"} <ArrowRight size={14} />
               </button>
             )}
           </div>
@@ -184,7 +187,15 @@ function ResultsScreen({ score, total, passMark, onRetry, onPass }) {
 }
 
 // Main export — replaces FinalAssessment
-export default function CardAssessment({ questions, passMark, courseTitle, onPass }) {
+export default function CardAssessment({
+  questions,
+  passMark,
+  courseTitle,
+  isFinalStep = true,
+  alreadyCompleted = false,
+  onPass,
+  onContinue,
+}) {
   const [seed, setSeed] = useState(() => Date.now());
   const randomised = useMemo(() => {
     const ordered = shuffle(questions);
@@ -204,6 +215,7 @@ export default function CardAssessment({ questions, passMark, courseTitle, onPas
   const [current, setCurrent] = useState(0);
   const [results, setResults] = useState([]); // array of booleans
   const [done, setDone] = useState(false);
+  const [retaking, setRetaking] = useState(false);
 
   const handleAnswer = (isCorrect) => {
     const next = [...results, isCorrect];
@@ -219,12 +231,56 @@ export default function CardAssessment({ questions, passMark, courseTitle, onPas
     setResults([]);
     setCurrent(0);
     setDone(false);
+    setRetaking(true);
     setSeed(Date.now());
   };
 
+  if (alreadyCompleted && !retaking && !done) {
+    return (
+      <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+        <div className="max-w-xl mx-auto">
+          <div className="card p-8 text-center border-emerald-200">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 size={30} />
+            </div>
+            <h2 className="font-heading font-bold text-xl text-slate-900 mb-1">Quiz Already Passed</h2>
+            <p className="text-sm text-slate-500 mb-6">
+              You have completed this assessment for <span className="font-semibold text-slate-700">{courseTitle}</span>.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={retry}
+                className="flex-1 h-10 text-sm font-semibold bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-2 transition-colors"
+              >
+                <RotateCcw size={14} /> Retake Quiz
+              </button>
+              <button
+                type="button"
+                onClick={() => (onContinue ? onContinue() : onPass && onPass(100))}
+                className="flex-1 h-10 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 flex items-center justify-center gap-2 transition-colors"
+              >
+                {isFinalStep ? "View Certificate" : "Continue to Next Lesson"} <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (done) {
     const score = results.filter(Boolean).length;
-    return <ResultsScreen score={score} total={randomised.length} passMark={passMark} onRetry={retry} onPass={onPass} />;
+    return (
+      <ResultsScreen
+        score={score}
+        total={randomised.length}
+        passMark={passMark}
+        isFinalStep={isFinalStep}
+        onRetry={retry}
+        onPass={onPass}
+      />
+    );
   }
 
   return (

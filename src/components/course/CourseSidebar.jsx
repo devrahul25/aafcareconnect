@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Play, PlayCircle, ChevronRight, Lock } from "lucide-react";
+import { CheckCircle2, Circle, PlayCircle, Lock } from "lucide-react";
 
 function lessonsTotal(course) {
   return course.modules.reduce((n, m) => n + m.lessons.length, 0);
@@ -107,8 +107,8 @@ export default function CourseSidebar({
         })}
       </nav>
 
-      {/* Footer progress + continue */}
-      <div className="px-4 py-3 border-t border-white/5 space-y-3 flex-shrink-0">
+      {/* Footer progress */}
+      <div className="px-4 py-3 border-t border-white/5 flex-shrink-0">
         <div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
             <span>{doneCount} of {lessonsTotal(course)} lessons</span>
@@ -118,12 +118,6 @@ export default function CourseSidebar({
             <div className="h-full bg-blue-600 rounded-full transition-all duration-500" style={{ width: `${overallPct}%` }} />
           </div>
         </div>
-        <button
-          onClick={onContinue}
-          className="w-full h-9 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 flex items-center justify-center gap-1.5 transition-colors"
-        >
-          <Play size={13} /> Continue Learning <ChevronRight size={14} />
-        </button>
       </div>
     </aside>
   );
