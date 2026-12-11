@@ -26,8 +26,9 @@ export default function LearningPanel({ lesson, panel, setPanel }) {
   const update = (field, value) => setPanel((p) => ({ ...p, [field]: value }));
 
   // Pull any resource blocks straight out of the lesson content, if present
-  const lessonResources = (lesson?.content || [])
-    .filter((b) => b.type === "resource")
+  const contentBlocks = Array.isArray(lesson?.content) ? lesson.content : [];
+  const lessonResources = contentBlocks
+    .filter((b) => b?.type === "resource")
     .map((b) => ({ title: b.title, fileType: b.fileType || "PDF" }));
   const resources = lessonResources.length ? lessonResources : DEFAULT_RESOURCES;
 
