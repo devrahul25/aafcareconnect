@@ -30,12 +30,13 @@ const requireReadOwnOrCourses = async (req: Request, res: Response, next: NextFu
     });
 };
 
-// Allow course assignment for users with courses:create OR learners:update
+// Allow course assignment/unassignment for users with courses:create OR courses:delete OR learners:update
 const requireAssignCoursePermission = async (req: Request, res: Response, next: NextFunction) => {
     const authReq = req as unknown as AuthenticatedRequest;
     const canCreateCourse = await authorizationService.can(authReq, 'courses', 'create');
+    const canDeleteCourse = await authorizationService.can(authReq, 'courses', 'delete');
     const canUpdateLearners = await authorizationService.can(authReq, 'learners', 'update');
-    if (canCreateCourse || canUpdateLearners) {
+    if (canCreateCourse || canDeleteCourse || canUpdateLearners) {
         return next();
     }
     return res.status(403).json({
@@ -51,7 +52,7 @@ router.get('/stats', requireReadOwnOrCourses, controller.getStats);
 router.get('/:id', requirePermission('courses', 'read'), controller.getEnrolment);
 router.post('/', requireAssignCoursePermission, validate(validator.createEnrolmentSchema), controller.createEnrolment);
 router.patch('/:id', requirePermission('courses', 'update'), validate(validator.updateEnrolmentSchema), controller.updateEnrolment);
-router.delete('/:id', requirePermission('courses', 'delete'), controller.deleteEnrolment);
+router.delete('/:id', requireAssignCoursePermission, controller.deleteEnrolment);
 
 // Progress Tracking
 router.post('/:id/progress', validate(validator.updateProgressSchema), controller.updateProgress);

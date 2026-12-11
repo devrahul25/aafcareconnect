@@ -1,4 +1,4 @@
-import { X, Mail, Shield, Award, BookOpen, TrendingUp, Send, Download, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
+import { X, Mail, Shield, Award, BookOpen, TrendingUp, Send, Download, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, Clock, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getProfessionalLevel, fmt, daysUntil } from "@/lib/platformStore";
 import AuditLog from "@/components/admin/AuditLog";
@@ -43,7 +43,10 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
       if (orgId) params.organization_id = orgId;
       return apiClient.get('/course-enrolments', { params }).then(res => res.data.data || []);
     },
-    enabled: !!user?.id
+    enabled: !!user?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { data: allCourses = [] } = useQuery({
@@ -51,12 +54,15 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
     queryFn: () => {
       const params = orgId ? { organization_id: orgId } : {};
       return apiClient.get('/courses', { params }).then(res => res.data.data || []);
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const availableCourses = useMemo(() => {
     const enrolledIds = new Set(enrolments.map(e => e.course_id || e.course?.id));
-    return allCourses.filter(c => !enrolledIds.has(c.id));
+    return allCourses.filter(c => c.status === 'PUBLISHED' && !c.is_template && !enrolledIds.has(c.id));
   }, [allCourses, enrolments]);
 
   const assignCourseMutation = useMutation({
@@ -71,6 +77,8 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
       setSelectedCourseId("");
       setIsAssigning(false);
       refetchEnrolments();
+      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (err) => {
@@ -81,6 +89,25 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
         "Failed to assign course";
       setAssignError(msg);
       toast({ title: "Assignment Failed", description: msg, variant: "destructive" });
+    }
+  });
+
+  const unassignCourseMutation = useMutation({
+    mutationFn: (enrolmentId) => apiClient.delete(`/course-enrolments/${enrolmentId}`),
+    onSuccess: () => {
+      toast({ title: "Course Unassigned", description: "Course removed from learner." });
+      refetchEnrolments();
+      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (err) => {
+      const errData = err.response?.data?.error;
+      const msg =
+        (typeof errData === 'object' ? errData?.message : errData) ||
+        err.message ||
+        "Failed to unassign course";
+      toast({ title: "Unassign Failed", description: msg, variant: "destructive" });
     }
   });
 
@@ -274,6 +301,19 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
                         )}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Unassign "${enrolment.course?.title || 'this course'}" from ${user.name}?`)) {
+                          unassignCourseMutation.mutate(enrolment.id);
+                        }
+                      }}
+                      disabled={unassignCourseMutation.isPending}
+                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0 disabled:opacity-50"
+                      title="Unassign Course"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 ))}
               </div>

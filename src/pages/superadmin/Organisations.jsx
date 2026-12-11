@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Search, Plus, Building2, MoreHorizontal, Edit, Trash2, Archive, ArchiveRestore } from "lucide-react";
 import { Link } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
@@ -10,18 +11,27 @@ export default function Organisations() {
   const [organisations, setOrganisations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeDropdown, setActiveDropdown] = useState(null);
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, right: 0, openUp: false });
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [selectedOrg, setSelectedOrg] = useState(null);
   const dropdownRef = useRef(null);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
+      if (event.target?.closest?.('[data-org-dropdown-trigger="true"]')) return;
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setActiveDropdown(null);
       }
     };
+    const handleScrollOrResize = () => setActiveDropdown(null);
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -176,62 +186,28 @@ export default function Organisations() {
                       <td className="px-4 py-3 text-slate-600 text-xs">{admin?.email || "No Admin"}</td>
                       <td className="px-4 py-3 text-right relative">
                         <button 
+                          type="button"
+                          data-org-dropdown-trigger="true"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setActiveDropdown(activeDropdown === org.id ? null : org.id);
+                            if (activeDropdown === org.id) {
+                              setActiveDropdown(null);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const menuHeight = 148;
+                            const openUp = rect.bottom + menuHeight > window.innerHeight - 12 && rect.top > menuHeight;
+                            setDropdownPos({
+                              top: openUp ? rect.top - 6 : rect.bottom + 6,
+                              right: Math.max(12, window.innerWidth - rect.right),
+                              openUp,
+                            });
+                            setActiveDropdown(org.id);
                           }}
                           className="text-slate-400 hover:text-blue-600 p-1 rounded transition-colors"
                         >
                           <MoreHorizontal size={16} />
                         </button>
-                        
-                        {activeDropdown === org.id && (
-                          <div 
-                            ref={dropdownRef}
-                            className="absolute right-8 top-10 w-56 bg-white rounded-lg shadow-lg border border-slate-100 z-10 py-1 text-left animate-in fade-in zoom-in-95 duration-100"
-                          >
-                            <button 
-                              onClick={() => {
-                                setSelectedOrg(org);
-                                setEditModalOpen(true);
-                                setActiveDropdown(null);
-                              }}
-                              className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                            >
-                              <Edit size={14} className="text-slate-400" />
-                              Edit Organisation
-                            </button>
-                            <button 
-                              onClick={() => {
-                                handleToggleArchive(org);
-                                setActiveDropdown(null);
-                              }}
-                              className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
-                            >
-                              {org.status === 'SUSPENDED' ? (
-                                <>
-                                  <ArchiveRestore size={14} className="text-slate-400" />
-                                  Unarchive Organisation
-                                </>
-                              ) : (
-                                <>
-                                  <Archive size={14} className="text-slate-400" />
-                                  Archive Organisation
-                                </>
-                              )}
-                            </button>
-                            <button 
-                              onClick={() => {
-                                handleDelete(org.id);
-                                setActiveDropdown(null);
-                              }}
-                              className="w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
-                            >
-                              <Trash2 size={14} className="text-red-400" />
-                              Delete Organisation
-                            </button>
-                          </div>
-                        )}
                       </td>
                     </tr>
                   );
@@ -249,6 +225,69 @@ export default function Organisations() {
         </div>
       </div>
       
+      {activeDropdown && (() => {
+        const activeOrg = filteredOrgs.find((o) => o.id === activeDropdown);
+        if (!activeOrg) return null;
+        return createPortal(
+          <div
+            ref={dropdownRef}
+            style={{
+              position: "fixed",
+              top: dropdownPos.top,
+              right: dropdownPos.right,
+              transform: dropdownPos.openUp ? "translateY(-100%)" : undefined,
+              zIndex: 9999,
+            }}
+            className="w-56 bg-white rounded-lg shadow-xl border border-slate-200 py-1 text-left"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedOrg(activeOrg);
+                setEditModalOpen(true);
+                setActiveDropdown(null);
+              }}
+              className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+            >
+              <Edit size={14} className="text-slate-400" />
+              Edit Organisation
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleToggleArchive(activeOrg);
+                setActiveDropdown(null);
+              }}
+              className="w-full px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+            >
+              {activeOrg.status === 'SUSPENDED' ? (
+                <>
+                  <ArchiveRestore size={14} className="text-slate-400" />
+                  Unarchive Organisation
+                </>
+              ) : (
+                <>
+                  <Archive size={14} className="text-slate-400" />
+                  Archive Organisation
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleDelete(activeOrg.id);
+                setActiveDropdown(null);
+              }}
+              className="w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+            >
+              <Trash2 size={14} className="text-red-400" />
+              Delete Organisation
+            </button>
+          </div>,
+          document.body
+        );
+      })()}
+
       <EditOrganisationModal 
         isOpen={editModalOpen} 
         onClose={() => setEditModalOpen(false)} 

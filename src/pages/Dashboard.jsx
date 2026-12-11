@@ -143,22 +143,36 @@ export default function Dashboard() {
       .finally(() => setLoading(false));
   }, [organisationId, user?.organization_id, user?.organisation_id, isSuperAdmin, isManager]);
 
-  const { data: learnerEnrolments = [] } = useQuery({
+  const { data: rawLearnerEnrolments = [] } = useQuery({
     queryKey: ['learner-enrolments', user?.id],
     queryFn: () => apiClient.get(`/course-enrolments?userId=${user?.id}`).then(res => res.data.data || []),
-    enabled: isLearner && !!user?.id
+    enabled: isLearner && !!user?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15000,
   });
+
+  const learnerEnrolments = rawLearnerEnrolments.filter(
+    (e) => e?.course && e.course.status === 'PUBLISHED'
+  );
 
   const { data: learnerCerts = [] } = useQuery({
     queryKey: ['learner-certificates', user?.id],
     queryFn: () => apiClient.get(`/cpd-certificates?user_id=${user?.id}`).then(res => res.data.data || []),
-    enabled: isLearner && !!user?.id
+    enabled: isLearner && !!user?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { data: learnerCompliance = [] } = useQuery({
     queryKey: ['learner-compliance', user?.id],
     queryFn: () => apiClient.get(`/compliance-records?userId=${user?.id}`).then(res => res.data.data || []),
-    enabled: isLearner && !!user?.id
+    enabled: isLearner && !!user?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const kpis = metrics ? [

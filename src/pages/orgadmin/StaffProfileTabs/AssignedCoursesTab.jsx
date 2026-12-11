@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { apiClient } from '@/api/apiClient';
 import { Loader2, BookOpen, Search, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function AssignedCoursesTab({ staffId }) {
+  const queryClient = useQueryClient();
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -15,13 +17,16 @@ export default function AssignedCoursesTab({ staffId }) {
 
   useEffect(() => {
     fetchCourses();
+    const handleFocus = () => fetchCourses();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
   }, [staffId]);
 
   const fetchCourses = async () => {
     try {
       setLoading(true);
       const res = await apiClient.get(`/course-enrolments?user_id=${staffId}`);
-      setCourses(res.data.data);
+      setCourses(res.data.data || []);
     } catch (err) {
       toast.error('Failed to load assigned courses');
     } finally {
@@ -33,7 +38,7 @@ export default function AssignedCoursesTab({ staffId }) {
     try {
       const res = await apiClient.get('/courses?limit=100');
       const assignedIds = courses.map(c => c.course_id);
-      setAvailableCourses(res.data.data.filter(c => !assignedIds.includes(c.id)));
+      setAvailableCourses((res.data.data || []).filter(c => c.status === 'PUBLISHED' && !c.is_template && !assignedIds.includes(c.id)));
     } catch (err) {
       toast.error('Failed to fetch available courses');
     }
@@ -50,6 +55,9 @@ export default function AssignedCoursesTab({ staffId }) {
       await apiClient.post('/course-enrolments', { user_id: staffId, course_id: courseId });
       toast.success('Course assigned');
       setShowAssign(false);
+      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       fetchCourses();
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to assign course');
@@ -63,6 +71,9 @@ export default function AssignedCoursesTab({ staffId }) {
     try {
       await apiClient.delete(`/course-enrolments/${enrolmentId}`);
       toast.success('Course unassigned');
+      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       fetchCourses();
     } catch (err) {
       toast.error('Failed to unassign course');
@@ -184,14 +195,14 @@ export default function AssignedCoursesTab({ staffId }) {
                     'bg-blue-100 text-blue-700'
                   }`}>
                     {enrolment.status.replace('_', ' ')}
-                    <button 
-                      onClick={() => unassignCourse(enrolment.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ml-2"
-                      title="Unassign Course"
-                    >
-                      <Trash2 size={16} />
-                    </button>
                   </span>
+                  <button 
+                    onClick={() => unassignCourse(enrolment.id)}
+                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Unassign Course"
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
               </div>
             ))

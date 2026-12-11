@@ -43,9 +43,12 @@ export default function CreateLearner() {
 
   const { data: coursesResponse, isLoading: isLoadingCourses } = useQuery({
     queryKey: ['org-courses'],
-    queryFn: () => apiClient.get('/courses').then(res => res.data)
+    queryFn: () => apiClient.get('/courses').then(res => res.data),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
-  const courses = coursesResponse?.data || [];
+  const courses = (coursesResponse?.data || []).filter(c => c.status === 'PUBLISHED' && !c.is_template);
 
   const createMutation = useMutation({
     mutationFn: (data) => apiClient.post('/learners', data),

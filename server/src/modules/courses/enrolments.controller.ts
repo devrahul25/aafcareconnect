@@ -14,8 +14,17 @@ function isSuperAdminUser(req: Request): boolean {
 export const listEnrolments = asyncHandler(async (req: Request, res: Response) => {
     const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;
     let targetOrgId = req.organizationId!;
+    const queryFilter: any = { ...req.query };
 
-    if (isSuperAdminUser(req)) {
+    const isSuperAdmin = isSuperAdminUser(req);
+    const hasOrgAdminScope =
+        isSuperAdmin ||
+        Boolean((req as any).permissions?.has('admin:manage')) ||
+        req.user?.user_roles?.some((ur: any) =>
+            ['super_admin', 'org_admin', 'manager', 'trainer'].includes(ur.role?.name?.toLowerCase() || '')
+        );
+
+    if (isSuperAdmin) {
         if (requestedOrgId) {
             targetOrgId = requestedOrgId;
         } else if (req.query.userId || req.query.user_id) {
@@ -27,9 +36,13 @@ export const listEnrolments = asyncHandler(async (req: Request, res: Response) =
                 targetOrgId = targetUser.organization_id;
             }
         }
+    } else if (!hasOrgAdminScope && req.user?.id) {
+        // Learners can only ever read their own course enrolments
+        queryFilter.userId = req.user.id;
+        delete queryFilter.user_id;
     }
 
-    const enrolments = await enrolmentsService.getEnrolments(targetOrgId, req.query);
+    const enrolments = await enrolmentsService.getEnrolments(targetOrgId, queryFilter);
     sendResponse(res, 200, enrolments);
 });
 

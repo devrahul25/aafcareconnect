@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import { Link } from "react-router-dom";
-import { Play, CheckCircle2, Clock, BookOpen, Loader2, Award } from "lucide-react";
+import { Play, CheckCircle2, Clock, BookOpen, Loader2, Award, RefreshCw } from "lucide-react";
 import CertificateViewer from "@/components/cpd/CertificateViewer";
 import { computeCertificateExpiry } from "@/components/course/CertificateTemplate";
 import { useAuth } from "@/lib/AuthContext";
@@ -14,16 +14,27 @@ export default function MyLearning() {
   const [selectedCert, setSelectedCert] = useState(null);
   const didAutoSelectTab = useRef(false);
 
-  const { data: enrolments = [], isLoading } = useQuery({
+  const { data: rawEnrolments = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['course-enrolments', user?.id],
     queryFn: () => apiClient.get(`/course-enrolments?userId=${user?.id}`).then(res => res.data.data || []),
-    enabled: !!user?.id
+    enabled: !!user?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15000,
   });
+
+  const enrolments = rawEnrolments.filter(
+    (e) => e?.course && e.course.status === 'PUBLISHED'
+  );
 
   const { data: cpdCerts = [] } = useQuery({
     queryKey: ['learner-certificates', user?.id],
     queryFn: () => apiClient.get(`/cpd-certificates?user_id=${user?.id}`).then(res => res.data.data || []),
-    enabled: !!user?.id
+    enabled: !!user?.id,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const handleOpenCertificate = (enrolment) => {
@@ -103,6 +114,17 @@ export default function MyLearning() {
       <PageHeader 
         title="My Learning" 
         subtitle="Access your assigned training, continue learning, and review past courses"
+        actions={
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-9 px-3.5 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors disabled:opacity-60"
+          >
+            <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        }
       />
 
       <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-fit mb-6">

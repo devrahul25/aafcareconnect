@@ -53,6 +53,13 @@ export class UsersRepository {
                         }
                     },
                     course_enrolments: {
+                        where: {
+                            course: {
+                                deleted_at: null,
+                                status: 'PUBLISHED',
+                                is_template: false,
+                            },
+                        },
                         include: {
                             course: {
                                 select: {

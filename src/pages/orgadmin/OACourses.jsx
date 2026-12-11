@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, Loader2, BookOpen } from "lucide-react";
+import { Search, Loader2, BookOpen, RefreshCw } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
@@ -8,15 +8,19 @@ import { format } from "date-fns";
 export default function OACourses({ orgId }) {
   const [search, setSearch] = useState("");
 
-  const { data: response, isLoading, isError, error } = useQuery({
+  const { data: response, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['courses', orgId || 'current'],
     queryFn: () => {
       const params = orgId ? { organization_id: orgId } : {};
       return apiClient.get('/courses', { params }).then(res => res.data);
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15000,
   });
 
-  const courses = response?.data || [];
+  const courses = (response?.data || []).filter(c => !c.is_template && c.status !== 'ARCHIVED');
   
   const filteredCourses = courses.filter(c => 
     (c.title?.toLowerCase() || '').includes(search.toLowerCase()) ||
@@ -28,6 +32,17 @@ export default function OACourses({ orgId }) {
       <PageHeader 
         title="Courses" 
         subtitle="View courses assigned to your organisation by the Super Admin"
+        actions={
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="h-9 px-3.5 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors disabled:opacity-60"
+          >
+            <RefreshCw size={15} className={isFetching ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        }
       />
 
       <div className="card p-0 overflow-hidden shadow-sm border border-slate-200/60">

@@ -3,9 +3,25 @@ import { Prisma } from '@prisma/client';
 
 export class CoursesRepository {
   async findAll(organizationId: string | null, filter?: { status?: string; category?: string }) {
+    if (organizationId !== null) {
+      await this.syncStaleOrgCourses(organizationId);
+    }
+
     const where: Prisma.CourseWhereInput = { organization_id: organizationId, deleted_at: null };
 
-    if (filter?.status) where.status = filter.status as any;
+    if (organizationId !== null) {
+      where.is_template = false;
+      where.status = filter?.status ? (filter.status as any) : { not: 'ARCHIVED' };
+      where.NOT = {
+        AND: [
+          { description: 'Statutory training module assigned via Compliance Hub.' },
+          { sections: { none: {} } },
+        ],
+      };
+    } else if (filter?.status) {
+      where.status = filter.status as any;
+    }
+
     if (filter?.category) where.category = filter.category;
 
     return prisma.course.findMany({
@@ -940,6 +956,110 @@ export class CoursesRepository {
     if (!this.isCourseOutOfSync(template, childCourse)) return false;
     await this.syncSingleChildCourse(template, childCourse);
     return true;
+  }
+
+  async syncStaleOrgCourses(organizationId: string): Promise<number> {
+    if (!organizationId) return 0;
+
+    const childMeta = await prisma.course.findMany({
+      where: {
+        organization_id: organizationId,
+        deleted_at: null,
+        is_template: false,
+        status: { not: 'ARCHIVED' },
+        parent_template_id: { not: null },
+      },
+      select: {
+        id: true,
+        parent_template_id: true,
+        title: true,
+        description: true,
+        category: true,
+        level: true,
+        duration_minutes: true,
+        thumbnail_url: true,
+        pass_mark: true,
+        certificate_enabled: true,
+        certificate_title: true,
+        cpd_hours: true,
+        expiry_months: true,
+        auto_issue: true,
+        allow_retake: true,
+        mandatory: true,
+        sort_order: true,
+        updated_at: true,
+      },
+    });
+
+    if (childMeta.length === 0) return 0;
+
+    const templateIds = Array.from(
+      new Set(childMeta.map((c) => c.parent_template_id).filter(Boolean) as string[]),
+    );
+    const templates = await prisma.course.findMany({
+      where: {
+        id: { in: templateIds },
+        is_template: true,
+        deleted_at: null,
+      },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        category: true,
+        level: true,
+        duration_minutes: true,
+        thumbnail_url: true,
+        pass_mark: true,
+        certificate_enabled: true,
+        certificate_title: true,
+        cpd_hours: true,
+        expiry_months: true,
+        auto_issue: true,
+        allow_retake: true,
+        mandatory: true,
+        sort_order: true,
+        updated_at: true,
+      },
+    });
+
+    const templateById = new Map(templates.map((t) => [t.id, t]));
+    const staleChildIds = childMeta
+      .filter((child) => {
+        const tpl = templateById.get(child.parent_template_id!);
+        if (!tpl) return false;
+        return (
+          tpl.updated_at > child.updated_at ||
+          tpl.title !== child.title ||
+          tpl.description !== child.description ||
+          tpl.category !== child.category ||
+          tpl.level !== child.level ||
+          tpl.duration_minutes !== child.duration_minutes ||
+          tpl.thumbnail_url !== child.thumbnail_url ||
+          tpl.pass_mark !== child.pass_mark ||
+          tpl.certificate_enabled !== child.certificate_enabled ||
+          tpl.certificate_title !== child.certificate_title ||
+          tpl.cpd_hours !== child.cpd_hours ||
+          tpl.expiry_months !== child.expiry_months ||
+          tpl.auto_issue !== child.auto_issue ||
+          tpl.allow_retake !== child.allow_retake ||
+          tpl.mandatory !== child.mandatory ||
+          tpl.sort_order !== child.sort_order
+        );
+      })
+      .map((c) => c.id);
+
+    if (staleChildIds.length === 0) return 0;
+
+    let synced = 0;
+    for (const childId of staleChildIds) {
+      const fullChild = await this.findById(organizationId, childId);
+      if (fullChild) {
+        const didSync = await this.syncCourseFromParentTemplateIfStale(fullChild);
+        if (didSync) synced++;
+      }
+    }
+    return synced;
   }
 }
 

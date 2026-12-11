@@ -125,7 +125,15 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
         where: { organization_id: orgId }
       }),
       prisma.courseEnrolment.findMany({
-        where: { organization_id: orgId },
+        where: {
+          organization_id: orgId,
+          course: {
+            organization_id: orgId,
+            deleted_at: null,
+            status: 'PUBLISHED',
+            is_template: false,
+          },
+        },
         include: { 
           user: { select: { id: true, full_name: true, email: true } },
           course: { select: { id: true, title: true, certificate_title: true, category: true, cpd_hours: true, duration_minutes: true } }

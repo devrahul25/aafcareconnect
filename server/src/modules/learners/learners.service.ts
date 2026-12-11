@@ -119,14 +119,24 @@ export class LearnersService {
         }
       });
 
-      // 4. Create Course Enrolments (deduplicated)
+      // 4. Create Course Enrolments (deduplicated & restricted to published courses in this org)
       if (data.assigned_course_ids && data.assigned_course_ids.length > 0) {
         const uniqueCourseIds = Array.from(new Set(data.assigned_course_ids));
-        for (const courseId of uniqueCourseIds) {
+        const validCourses = await tx.course.findMany({
+          where: {
+            id: { in: uniqueCourseIds },
+            organization_id: data.organization_id,
+            deleted_at: null,
+            status: 'PUBLISHED',
+            is_template: false,
+          },
+          select: { id: true },
+        });
+        for (const course of validCourses) {
           await tx.courseEnrolment.create({
             data: {
               organization_id: data.organization_id,
-              course_id: courseId,
+              course_id: course.id,
               user_id: user.id,
               status: 'ENROLLED'
             }

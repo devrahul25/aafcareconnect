@@ -6,6 +6,7 @@ import { computeCertificateExpiry, resolveValidityMonths } from '../../shared/ut
 
 export class EnrolmentsService {
     async getEnrolments(organizationId: string, query?: any) {
+        await coursesRepository.syncStaleOrgCourses(organizationId);
         return enrolmentsRepository.findAll(organizationId, query);
     }
 
@@ -18,17 +19,25 @@ export class EnrolmentsService {
     }
 
     async createEnrolment(organizationId: string, data: any) {
-        // Ensure both user and course exist and belong to the target organization
+        // Ensure both user and course exist and belong to the target organization (published & non-template)
         const [targetUser, targetCourse] = await Promise.all([
             prisma.user.findFirst({ where: { id: data.user_id, organization_id: organizationId, deleted_at: null } }),
-            prisma.course.findFirst({ where: { id: data.course_id, organization_id: organizationId, deleted_at: null } }),
+            prisma.course.findFirst({
+                where: {
+                    id: data.course_id,
+                    organization_id: organizationId,
+                    deleted_at: null,
+                    status: 'PUBLISHED',
+                    is_template: false,
+                },
+            }),
         ]);
 
         if (!targetUser) {
             throw new AppError('Learner not found in this organization', 404, 'NOT_FOUND');
         }
         if (!targetCourse) {
-            throw new AppError('Course not found in this organization', 404, 'NOT_FOUND');
+            throw new AppError('Published course not found in this organization', 404, 'NOT_FOUND');
         }
 
         // Check if already enrolled

@@ -19,6 +19,9 @@ export default function Certificates() {
     queryFn: () =>
       apiClient.get(`/cpd-certificates?user_id=${user?.id}`).then((res) => res.data.data || []),
     enabled: !!user?.id,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const { data: enrolments = [], isLoading: loadingEnrolments } = useQuery({
@@ -26,6 +29,9 @@ export default function Certificates() {
     queryFn: () =>
       apiClient.get(`/course-enrolments?userId=${user?.id}`).then((res) => res.data.data || []),
     enabled: !!user?.id,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const certificateList = useMemo(() => {

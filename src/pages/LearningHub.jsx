@@ -85,10 +85,10 @@ export default function LearningHub() {
 
   useEffect(() => {
     if (!organisationId) {
-      setCourses(DEMO_COURSES);
-      setLearners(DEMO_LEARNERS);
-      setCats(DEMO_CATS);
-      setIsDemo(true);
+      setCourses([]);
+      setLearners([]);
+      setCats(["All"]);
+      setIsDemo(false);
       setLoading(false);
       return;
     }
@@ -98,8 +98,9 @@ export default function LearningHub() {
       apiClient.get("/courses/categories").then(r => r.data.data || r.data || []).catch(() => []),
     ])
       .then(([rawCourses, members, apiCats]) => {
-        setCourses(rawCourses.length > 0 ? rawCourses.map(normaliseCourse) : DEMO_COURSES);
-        setLearners(members.length > 0 ? members.map((m, i) => ({
+        const validCourses = (rawCourses || []).filter(c => !c.is_template && c.status === "PUBLISHED");
+        setCourses(validCourses.map(normaliseCourse));
+        setLearners((members || []).map((m, i) => ({
           id: m.id || i,
           name: m.full_name,
           role: m.role_type || "learner",
@@ -107,18 +108,17 @@ export default function LearningHub() {
           status: "in_progress",
           avatar: m.full_name?.split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase() || "??",
           color: "bg-blue-600",
-        })) : DEMO_LEARNERS);
-        // Set category pills — merge API cats with "All" prefix
+        })));
         if (apiCats.length > 0) {
           setCats(["All", ...apiCats]);
         }
-        setIsDemo(rawCourses.length === 0 && members.length === 0);
+        setIsDemo(false);
       })
       .catch(() => {
-        setCourses(DEMO_COURSES);
-        setLearners(DEMO_LEARNERS);
-        setCats(DEMO_CATS);
-        setIsDemo(true);
+        setCourses([]);
+        setLearners([]);
+        setCats(["All"]);
+        setIsDemo(false);
       })
       .finally(() => setLoading(false));
   }, [organisationId]);

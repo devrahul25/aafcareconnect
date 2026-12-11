@@ -20,7 +20,15 @@ export class ComplianceRepository {
                 orderBy: { expiry_date: 'asc' }
             }),
             prisma.courseEnrolment.findMany({
-                where: { organization_id: organizationId },
+                where: {
+                    organization_id: organizationId,
+                    course: {
+                        organization_id: organizationId,
+                        deleted_at: null,
+                        status: 'PUBLISHED',
+                        is_template: false,
+                    },
+                },
                 include: {
                     user: { select: { id: true, full_name: true, email: true } },
                     course: { select: { id: true, title: true, category: true } }
@@ -214,7 +222,15 @@ export class ComplianceRepository {
                 orderBy: { expiry_date: 'asc' }
             }),
             prisma.courseEnrolment.findMany({
-                where: { organization_id: organizationId },
+                where: {
+                    organization_id: organizationId,
+                    course: {
+                        organization_id: organizationId,
+                        deleted_at: null,
+                        status: 'PUBLISHED',
+                        is_template: false,
+                    },
+                },
                 include: { course: true }
             })
         ]);
@@ -351,16 +367,24 @@ export class ComplianceRepository {
             }),
             prisma.course.findMany({
                 where: {
-                    OR: [
-                        { organization_id: organizationId },
-                        { organization_id: null }
-                    ],
+                    organization_id: organizationId,
+                    deleted_at: null,
+                    status: 'PUBLISHED',
+                    is_template: false,
                     mandatory: true
                 },
                 select: { id: true, title: true, category: true }
             }),
             prisma.courseEnrolment.findMany({
-                where: { organization_id: organizationId },
+                where: {
+                    organization_id: organizationId,
+                    course: {
+                        organization_id: organizationId,
+                        deleted_at: null,
+                        status: 'PUBLISHED',
+                        is_template: false,
+                    },
+                },
                 select: { course_id: true, user_id: true, status: true }
             })
         ]);
@@ -503,37 +527,40 @@ export class ComplianceRepository {
     }
 
     /**
-     * Assign training to user in real-time
+     * Assign training to user in real-time (only using published courses belonging to the organisation)
      */
     async assignTraining(organizationId: string, data: { userId: string; courseId?: string; title?: string; category?: string }) {
         let courseId = data.courseId;
 
-        // If no courseId specified, find or create one in the org
-        if (!courseId) {
+        if (courseId) {
+            const validCourse = await prisma.course.findFirst({
+                where: {
+                    id: courseId,
+                    organization_id: organizationId,
+                    deleted_at: null,
+                    status: 'PUBLISHED',
+                    is_template: false,
+                },
+            });
+            if (!validCourse) {
+                throw new Error('Course not found or not published in this organisation');
+            }
+        } else {
             const existingCourse = await prisma.course.findFirst({
                 where: {
-                    OR: [
-                        { organization_id: organizationId },
-                        { organization_id: null }
-                    ],
-                    ...(data.title ? { title: { contains: data.title, mode: 'insensitive' } } : {})
-                }
+                    organization_id: organizationId,
+                    deleted_at: null,
+                    status: 'PUBLISHED',
+                    is_template: false,
+                    ...(data.title ? { title: { contains: data.title, mode: 'insensitive' } } : {}),
+                },
+                orderBy: { sort_order: 'asc' },
             });
 
-            if (existingCourse) {
-                courseId = existingCourse.id;
-            } else {
-                const newCourse = await prisma.course.create({
-                    data: {
-                        organization_id: organizationId,
-                        title: data.title || 'Mandatory Refresher Training',
-                        category: data.category || 'Safeguarding & Compliance',
-                        description: 'Statutory training module assigned via Compliance Hub.',
-                        status: 'PUBLISHED'
-                    }
-                });
-                courseId = newCourse.id;
+            if (!existingCourse) {
+                throw new Error('No published course found in this organisation to assign');
             }
+            courseId = existingCourse.id;
         }
 
         // Upsert CourseEnrolment
