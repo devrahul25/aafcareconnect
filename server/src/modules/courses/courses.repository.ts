@@ -148,6 +148,7 @@ export class CoursesRepository {
         status: 'DRAFT',
         mandatory: original.mandatory,
         target_roles: original.target_roles,
+        resources: (original.resources as any) ?? [],
         sort_order: original.sort_order,
         created_by: userId,
         updated_by: userId,
@@ -246,6 +247,7 @@ export class CoursesRepository {
         status: 'PUBLISHED',
         mandatory: original.mandatory,
         target_roles: original.target_roles,
+        resources: (original.resources as any) ?? [],
         sort_order: original.sort_order,
         created_by: userId,
         updated_by: userId,
@@ -574,7 +576,8 @@ export class CoursesRepository {
       template.auto_issue !== child.auto_issue ||
       template.allow_retake !== child.allow_retake ||
       template.mandatory !== child.mandatory ||
-      template.sort_order !== child.sort_order
+      template.sort_order !== child.sort_order ||
+      JSON.stringify(template.resources ?? []) !== JSON.stringify(child.resources ?? [])
     ) {
       return true;
     }
@@ -696,6 +699,7 @@ export class CoursesRepository {
           allow_retake: template.allow_retake,
           mandatory: template.mandatory,
           target_roles: template.target_roles,
+          resources: (template.resources as any) ?? [],
           sort_order: template.sort_order,
         },
       });
@@ -1041,6 +1045,7 @@ export class CoursesRepository {
         auto_issue: true,
         allow_retake: true,
         mandatory: true,
+        resources: true,
         sort_order: true,
         updated_at: true,
       },
@@ -1073,6 +1078,7 @@ export class CoursesRepository {
         auto_issue: true,
         allow_retake: true,
         mandatory: true,
+        resources: true,
         sort_order: true,
         updated_at: true,
       },
@@ -1099,7 +1105,8 @@ export class CoursesRepository {
           tpl.auto_issue !== child.auto_issue ||
           tpl.allow_retake !== child.allow_retake ||
           tpl.mandatory !== child.mandatory ||
-          tpl.sort_order !== child.sort_order
+          tpl.sort_order !== child.sort_order ||
+          JSON.stringify(tpl.resources ?? []) !== JSON.stringify(child.resources ?? [])
         );
       })
       .map((c) => c.id);

@@ -3,20 +3,32 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import { prisma } from './config/database';
 
-// Start server
-const server = app.listen(env.PORT, () => {
-  logger.info(`🚀 Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
-});
+// Start server after ensuring schema columns exist for live deployments without manual migrate
+async function startServer() {
+  try {
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "courses" ADD COLUMN IF NOT EXISTS "resources" JSONB NOT NULL DEFAULT '[]'::jsonb;`
+    );
+  } catch (err) {
+    logger.warn('Failed to run startup schema check for courses.resources:', err);
+  }
 
-// Graceful shutdown
-const shutdown = async () => {
-  logger.info('Shutting down gracefully...');
-  await prisma.$disconnect();
-  server.close(() => {
-    logger.info('Closed out remaining connections.');
-    process.exit(0);
+  const server = app.listen(env.PORT, () => {
+    logger.info(`🚀 Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
   });
-};
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+  // Graceful shutdown
+  const shutdown = async () => {
+    logger.info('Shutting down gracefully...');
+    await prisma.$disconnect();
+    server.close(() => {
+      logger.info('Closed out remaining connections.');
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+startServer();

@@ -306,7 +306,12 @@ export default function TemplatePreviewModal({ course, onClose }) {
             </div>
 
             {showRightPanel && (
-              <LearningPanel lesson={lesson} panel={panel} setPanel={setPanel} />
+              <LearningPanel
+                lesson={lesson}
+                panel={panel}
+                setPanel={setPanel}
+                courseResources={transformedCourse.resources || []}
+              />
             )}
           </div>
         </div>

@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Play, CheckCircle2, Layout, BookOpen, Award, Settings, Loader2, AlertCircle } from "lucide-react";
+import { ArrowLeft, Play, CheckCircle2, Layout, BookOpen, Award, Settings, Loader2, AlertCircle, FileText } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { toast } from "@/components/ui/use-toast";
 
 import CourseInfoTab from "./CourseInfoTab";
 import CurriculumBuilder from "./CurriculumBuilder";
+import ResourcesTab from "./ResourcesTab";
 import CertificateSettings from "./CertificateSettings";
 import CourseSettingsTab from "./CourseSettingsTab";
 import TemplatePreviewModal from "./TemplatePreviewModal";
@@ -102,6 +103,7 @@ export default function CourseBuilder() {
   const TABS = [
     { id: "info", label: "Course Info", icon: Layout },
     { id: "curriculum", label: "Curriculum", icon: BookOpen },
+    { id: "resources", label: "Resources", icon: FileText },
     { id: "certificate", label: "Certificate", icon: Award },
     { id: "settings", label: "Settings", icon: Settings },
   ];
@@ -235,6 +237,9 @@ export default function CourseBuilder() {
             )}
             {activeTab === 'curriculum' && (
               <CurriculumBuilder course={courseData} setSaveStatus={setSaveStatus} />
+            )}
+            {activeTab === 'resources' && (
+              <ResourcesTab course={courseData} setSaveStatus={setSaveStatus} />
             )}
             {activeTab === 'certificate' && (
               <CertificateSettings course={courseData} setSaveStatus={setSaveStatus} />

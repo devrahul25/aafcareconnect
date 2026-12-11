@@ -357,6 +357,7 @@ model Course {
   deleted_at   DateTime?
   created_by   String?
   updated_by   String?
+  resources    Json         @default("[]")
 
   organization Organization?     @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   sections     CourseSection[]

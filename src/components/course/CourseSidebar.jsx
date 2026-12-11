@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, PlayCircle, Lock } from "lucide-react";
+import { CheckCircle2, Circle, PlayCircle, Lock, FileText } from "lucide-react";
+import HandbookReaderModal from "./HandbookReaderModal";
 
 function lessonsTotal(course) {
   return course.modules.reduce((n, m) => n + m.lessons.length, 0);
@@ -16,6 +18,10 @@ export default function CourseSidebar({
   onBack,
   backLabel = "← Back to My Learning",
 }) {
+  const [activeHandbook, setActiveHandbook] = useState(null);
+  const courseResources = Array.isArray(course?.resources)
+    ? course.resources.filter((r) => r && r.url)
+    : [];
   const total = lessonsTotal(course) || 1;
   const doneCount = completedLessons.size;
   const overallPct = Math.round((doneCount / total) * 100);
@@ -107,6 +113,29 @@ export default function CourseSidebar({
         })}
       </nav>
 
+      {/* Course Handbooks */}
+      {courseResources.length > 0 && (
+        <div className="px-3 py-3 border-t border-white/5 flex-shrink-0">
+          <p className="px-1 text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1.5">
+            Handbooks ({courseResources.length})
+          </p>
+          <div className="space-y-1 max-h-32 overflow-y-auto">
+            {courseResources.map((resItem, idx) => (
+              <button
+                key={resItem.id || idx}
+                type="button"
+                onClick={() => setActiveHandbook(resItem)}
+                className="sidebar-item w-full text-left flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 hover:text-white"
+                title={`Read ${resItem.title}`}
+              >
+                <FileText size={13} className="text-blue-400 flex-shrink-0" />
+                <span className="truncate flex-1">{resItem.title}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Footer progress */}
       <div className="px-4 py-3 border-t border-white/5 flex-shrink-0">
         <div>
@@ -119,6 +148,11 @@ export default function CourseSidebar({
           </div>
         </div>
       </div>
+
+      <HandbookReaderModal
+        resource={activeHandbook}
+        onClose={() => setActiveHandbook(null)}
+      />
     </aside>
   );
 }

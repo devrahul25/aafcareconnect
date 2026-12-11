@@ -20,6 +20,15 @@ export const createCourseSchema = z.object({
   }),
 });
 
+const courseResourceSchema = z.object({
+  id: z.string().min(1).max(120),
+  title: z.string().min(1).max(200),
+  url: z.string().min(1).max(2000),
+  file_type: z.string().max(40).optional(),
+  file_size: z.number().int().min(0).optional(),
+  created_at: z.string().optional(),
+});
+
 export const updateCourseSchema = z.object({
   body: z.object({
     title: z.string().min(3).max(200).optional().or(z.literal('')),
@@ -38,6 +47,7 @@ export const updateCourseSchema = z.object({
     status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
     mandatory: z.boolean().optional(),
     target_roles: z.array(z.string()).optional(),
+    resources: z.array(courseResourceSchema).optional(),
     sort_order: z.number().int().optional(),
   }),
 });
