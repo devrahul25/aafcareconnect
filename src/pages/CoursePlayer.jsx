@@ -70,8 +70,8 @@ export default function CoursePlayer() {
           section.quizzes.forEach(quiz => {
               const formattedQuestions = (quiz.questions || []).map(q => ({
                   q: q.question,
-                  options: q.answers.map(a => a.text),
-                  correct: q.answers.findIndex(a => a.is_correct),
+                  options: (q.answers || []).map(a => a.text),
+                  correct: (q.answers || []).findIndex(a => a.is_correct),
                   explanation: q.explanation || "No explanation provided."
               }));
 

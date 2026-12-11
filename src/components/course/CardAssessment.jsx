@@ -196,20 +196,21 @@ export default function CardAssessment({
   onPass,
   onContinue,
 }) {
+  const safeQuestions = Array.isArray(questions) ? questions.filter(Boolean) : [];
   const [seed, setSeed] = useState(() => Date.now());
   const randomised = useMemo(() => {
-    const ordered = shuffle(questions);
+    const ordered = shuffle(safeQuestions);
     return ordered.map((q) => {
-      const opts = q.options.map((text, idx) => ({ text, originalIdx: idx }));
+      const rawOpts = Array.isArray(q.options) ? q.options : [];
+      const opts = rawOpts.map((text, idx) => ({ text, originalIdx: idx }));
       const shuffled = shuffle(opts);
       return {
-        q: q.q,
-        explanation: q.explanation,
+        q: q.q || "Question",
+        explanation: q.explanation || "",
         options: shuffled.map((o) => o.text),
         correct: shuffled.findIndex((o) => o.originalIdx === q.correct),
       };
     });
-     
   }, [seed, questions]);
 
   const [current, setCurrent] = useState(0);
@@ -283,10 +284,36 @@ export default function CardAssessment({
     );
   }
 
+  const activeQuestion = randomised[current];
+  if (!activeQuestion) {
+    return (
+      <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+        <div className="max-w-xl mx-auto">
+          <div className="card p-8 text-center border-slate-200">
+            <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 size={30} />
+            </div>
+            <h2 className="font-heading font-bold text-xl text-slate-900 mb-1">No Questions in This Quiz</h2>
+            <p className="text-sm text-slate-500 mb-6">
+              This assessment has no questions configured yet. You can continue to the next step.
+            </p>
+            <button
+              type="button"
+              onClick={() => (onPass ? onPass(100) : onContinue && onContinue())}
+              className="h-10 px-6 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              {isFinalStep ? "Get Certificate" : "Continue to Next Lesson"} <ArrowRight size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <QuestionCard
       key={current}
-      q={randomised[current]}
+      q={activeQuestion}
       qi={current}
       total={randomised.length}
       onAnswer={handleAnswer}
