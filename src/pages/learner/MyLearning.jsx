@@ -85,7 +85,7 @@ export default function MyLearning() {
 
   const COURSES = {
     inProgress: enrolments.filter(e => e.status === 'IN_PROGRESS'),
-    assigned: enrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED' || !e.status), // Fallback
+    assigned: enrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED' || e.status === 'FAILED' || !e.status), // Fallback
     completed: enrolments.filter(e => e.status === 'COMPLETED')
   };
 

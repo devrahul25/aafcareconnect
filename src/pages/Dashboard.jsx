@@ -195,7 +195,7 @@ export default function Dashboard() {
 
   if (isLearner) {
     const inProgress = learnerEnrolments.filter(e => e.status === 'IN_PROGRESS');
-    const assigned = learnerEnrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED');
+    const assigned = learnerEnrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED' || e.status === 'FAILED' || !e.status);
     const completed = learnerEnrolments.filter(e => e.status === 'COMPLETED');
     
     // Calculate total CPD hours from CPD certificates and completed courses (without double-counting)

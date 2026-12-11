@@ -5,8 +5,11 @@ import { enrolmentsService } from './enrolments.service';
 import { prisma } from '../../config/database';
 
 function isSuperAdminUser(req: Request): boolean {
+    const roleMatches = (name?: string | null) =>
+        Boolean(name && name.trim().toLowerCase().replace(/[\s-]+/g, '_') === 'super_admin');
     return Boolean(
-        req.user?.user_roles?.some((ur: any) => ur.role?.name?.toLowerCase() === 'super_admin') ||
+        roleMatches((req.user as any)?.role) ||
+        req.user?.user_roles?.some((ur: any) => roleMatches(ur.role?.name)) ||
         req.user?.email === 'admin@demo.com'
     );
 }
@@ -74,7 +77,22 @@ export const updateEnrolment = asyncHandler(async (req: Request, res: Response) 
 });
 
 export const deleteEnrolment = asyncHandler(async (req: Request, res: Response) => {
-    await enrolmentsService.deleteEnrolment(req.organizationId!, req.params.id as string);
+    let targetOrgId = req.organizationId!;
+    if (isSuperAdminUser(req)) {
+        const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;
+        if (requestedOrgId) {
+            targetOrgId = requestedOrgId;
+        } else {
+            const existing = await prisma.courseEnrolment.findUnique({
+                where: { id: req.params.id as string },
+                select: { organization_id: true },
+            });
+            if (existing?.organization_id) {
+                targetOrgId = existing.organization_id;
+            }
+        }
+    }
+    await enrolmentsService.deleteEnrolment(targetOrgId, req.params.id as string);
     sendResponse(res, 204, null);
 });
 

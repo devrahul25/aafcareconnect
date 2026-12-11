@@ -11,6 +11,7 @@ export class EnrolmentsRepository {
         const where: Prisma.CourseEnrolmentWhereInput = {
             organization_id: organizationId,
             course: await this.buildValidCourseFilter(organizationId),
+            user: { deleted_at: null },
         };
 
         if (filter?.userId || filter?.user_id) where.user_id = filter.userId || filter.user_id;
@@ -123,6 +124,7 @@ export class EnrolmentsRepository {
         const where: Prisma.CourseEnrolmentWhereInput = {
             organization_id: organizationId,
             course: await this.buildValidCourseFilter(organizationId),
+            user: { deleted_at: null },
         };
         if (userId) where.user_id = userId;
 

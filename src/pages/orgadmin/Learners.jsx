@@ -18,7 +18,11 @@ export default function Learners({ orgId }) {
       if (orgId) params.organization_id = orgId;
       const res = await apiClient.get('/users', { params });
       return res.data.data || [];
-    }
+    },
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15000,
   });
 
   return (

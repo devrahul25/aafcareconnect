@@ -69,7 +69,8 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
     mutationFn: (courseId) => {
       const payload = { user_id: user.id, course_id: courseId };
       if (orgId) payload.organization_id = orgId;
-      return apiClient.post('/course-enrolments', payload);
+      const config = orgId ? { params: { organization_id: orgId } } : undefined;
+      return apiClient.post('/course-enrolments', payload, config);
     },
     onSuccess: () => {
       toast({ title: "Course Assigned", description: "Course assigned to learner successfully." });
@@ -77,6 +78,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
       setSelectedCourseId("");
       setIsAssigning(false);
       refetchEnrolments();
+      queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -93,10 +95,14 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
   });
 
   const unassignCourseMutation = useMutation({
-    mutationFn: (enrolmentId) => apiClient.delete(`/course-enrolments/${enrolmentId}`),
+    mutationFn: (enrolmentId) => {
+      const config = orgId ? { params: { organization_id: orgId } } : undefined;
+      return apiClient.delete(`/course-enrolments/${enrolmentId}`, config);
+    },
     onSuccess: () => {
       toast({ title: "Course Unassigned", description: "Course removed from learner." });
       refetchEnrolments();
+      queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });

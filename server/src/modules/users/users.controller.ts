@@ -11,7 +11,10 @@ export class UsersController {
         try {
             const { status, search, page, limit, organization_id, role } = req.query;
             
-            const isSuperAdmin = req.user?.user_roles?.some((ur: any) => ur.role?.name === 'super_admin') || (req as any).user?.email === 'admin@demo.com';
+            const isSuperAdmin =
+                req.user?.user_roles?.some((ur: any) => ur.role?.name?.trim().toLowerCase().replace(/[\s-]+/g, '_') === 'super_admin') ||
+                (req as any).user?.role?.trim?.().toLowerCase?.().replace(/[\s-]+/g, '_') === 'super_admin' ||
+                (req as any).user?.email === 'admin@demo.com';
             const targetOrgId = isSuperAdmin ? (organization_id as string | undefined) : (req.user?.organization_id || (req as any).organizationId);
 
             const result = await UsersService.getUsers({

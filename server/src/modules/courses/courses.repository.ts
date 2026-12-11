@@ -50,6 +50,17 @@ export class CoursesRepository {
       });
       return prisma.course.findMany({
         where,
+        include: {
+          _count: {
+            select: {
+              enrolments: {
+                where: {
+                  user: { deleted_at: null },
+                },
+              },
+            },
+          },
+        },
         orderBy: { sort_order: 'asc' },
       });
     }
