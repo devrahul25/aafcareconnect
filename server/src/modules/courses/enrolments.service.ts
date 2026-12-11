@@ -19,16 +19,14 @@ export class EnrolmentsService {
     }
 
     async createEnrolment(organizationId: string, data: any) {
-        // Ensure both user and course exist and belong to the target organization (published & non-template)
+        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
+        // Ensure both user and course exist and course is an active assigned course in the target organization
         const [targetUser, targetCourse] = await Promise.all([
             prisma.user.findFirst({ where: { id: data.user_id, organization_id: organizationId, deleted_at: null } }),
             prisma.course.findFirst({
                 where: {
+                    ...validCourseWhere,
                     id: data.course_id,
-                    organization_id: organizationId,
-                    deleted_at: null,
-                    status: 'PUBLISHED',
-                    is_template: false,
                 },
             }),
         ]);

@@ -2,26 +2,60 @@ import { prisma } from '../../config/database';
 import { Prisma } from '@prisma/client';
 
 export class CoursesRepository {
-  async findAll(organizationId: string | null, filter?: { status?: string; category?: string }) {
-    if (organizationId !== null) {
-      await this.syncStaleOrgCourses(organizationId);
-    }
+  async getActiveTemplateIds(): Promise<string[]> {
+    const templates = await prisma.course.findMany({
+      where: {
+        organization_id: null,
+        is_template: true,
+        deleted_at: null,
+        status: { not: 'ARCHIVED' },
+      },
+      select: { id: true },
+    });
+    return templates.map((t) => t.id);
+  }
 
-    const where: Prisma.CourseWhereInput = { organization_id: organizationId, deleted_at: null };
-
-    if (organizationId !== null) {
-      where.is_template = false;
-      where.status = filter?.status ? (filter.status as any) : { not: 'ARCHIVED' };
-      where.NOT = {
+  async getValidOrgCourseWhere(
+    organizationId: string,
+    options?: { status?: string; category?: string; publishedOnly?: boolean },
+  ): Promise<Prisma.CourseWhereInput> {
+    const activeTemplateIds = await this.getActiveTemplateIds();
+    const where: Prisma.CourseWhereInput = {
+      organization_id: organizationId,
+      deleted_at: null,
+      is_template: false,
+      parent_template_id: { in: activeTemplateIds },
+      status: options?.publishedOnly
+        ? 'PUBLISHED'
+        : options?.status
+        ? (options.status as any)
+        : { not: 'ARCHIVED' },
+      NOT: {
         AND: [
           { description: 'Statutory training module assigned via Compliance Hub.' },
           { sections: { none: {} } },
         ],
-      };
-    } else if (filter?.status) {
-      where.status = filter.status as any;
+      },
+    };
+    if (options?.category) where.category = options.category;
+    return where;
+  }
+
+  async findAll(organizationId: string | null, filter?: { status?: string; category?: string }) {
+    if (organizationId !== null) {
+      await this.syncStaleOrgCourses(organizationId);
+      const where = await this.getValidOrgCourseWhere(organizationId, {
+        status: filter?.status,
+        category: filter?.category,
+      });
+      return prisma.course.findMany({
+        where,
+        orderBy: { sort_order: 'asc' },
+      });
     }
 
+    const where: Prisma.CourseWhereInput = { organization_id: organizationId, deleted_at: null };
+    if (filter?.status) where.status = filter.status as any;
     if (filter?.category) where.category = filter.category;
 
     return prisma.course.findMany({
@@ -273,6 +307,16 @@ export class CoursesRepository {
 
 
   async delete(organizationId: string | null, id: string) {
+    if (organizationId === null) {
+      return prisma.$transaction(async (tx) => {
+        await tx.course.deleteMany({
+          where: { parent_template_id: id },
+        });
+        return tx.course.delete({
+          where: { id, organization_id: organizationId },
+        });
+      });
+    }
     return prisma.course.delete({
       where: { id, organization_id: organizationId },
     });

@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import { EmailService } from '../../shared/providers/email/email.service';
 import { FirebaseAdminService } from '../../shared/providers/identity/firebase-admin.service';
+import { coursesRepository } from '../courses/courses.repository';
 
 export interface CreateLearnerDTO {
   first_name: string;
@@ -119,9 +120,10 @@ export class LearnersService {
         }
       });
 
-      // 4. Create Course Enrolments (deduplicated & restricted to published courses in this org)
+      // 4. Create Course Enrolments (deduplicated & restricted to assigned published courses in this org)
       if (data.assigned_course_ids && data.assigned_course_ids.length > 0) {
         const uniqueCourseIds = Array.from(new Set(data.assigned_course_ids));
+        const activeTemplateIds = await coursesRepository.getActiveTemplateIds();
         const validCourses = await tx.course.findMany({
           where: {
             id: { in: uniqueCourseIds },
@@ -129,6 +131,7 @@ export class LearnersService {
             deleted_at: null,
             status: 'PUBLISHED',
             is_template: false,
+            parent_template_id: { in: activeTemplateIds },
           },
           select: { id: true },
         });

@@ -1,5 +1,6 @@
 import { PrismaClient, UserStatus } from '@prisma/client';
 import { prisma as db } from '../../config/database';
+import { coursesRepository } from '../courses/courses.repository';
 
 export class UsersRepository {
 
@@ -37,6 +38,8 @@ export class UsersRepository {
             };
         }
 
+        const activeTemplateIds = await coursesRepository.getActiveTemplateIds();
+
         const [users, total] = await Promise.all([
             db.user.findMany({
                 where,
@@ -58,6 +61,7 @@ export class UsersRepository {
                                 deleted_at: null,
                                 status: 'PUBLISHED',
                                 is_template: false,
+                                parent_template_id: { in: activeTemplateIds },
                             },
                         },
                         include: {

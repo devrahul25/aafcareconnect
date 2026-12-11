@@ -1,5 +1,6 @@
 import { prisma } from '../../config/database';
 import { Prisma, CertificateStatus } from '@prisma/client';
+import { coursesRepository } from '../courses/courses.repository';
 
 export class ComplianceRepository {
     /**
@@ -7,6 +8,7 @@ export class ComplianceRepository {
      */
     async getSummary(organizationId: string) {
         const now = new Date();
+        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
 
         const [users, certificates, enrolments, complianceRecords] = await Promise.all([
             prisma.user.findMany({
@@ -22,12 +24,7 @@ export class ComplianceRepository {
             prisma.courseEnrolment.findMany({
                 where: {
                     organization_id: organizationId,
-                    course: {
-                        organization_id: organizationId,
-                        deleted_at: null,
-                        status: 'PUBLISHED',
-                        is_template: false,
-                    },
+                    course: validCourseWhere,
                 },
                 include: {
                     user: { select: { id: true, full_name: true, email: true } },
@@ -211,6 +208,8 @@ export class ComplianceRepository {
         const now = new Date();
         const colors = ['bg-blue-600', 'bg-indigo-600', 'bg-violet-600', 'bg-emerald-600', 'bg-rose-600', 'bg-amber-600', 'bg-cyan-600'];
 
+        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
+
         const [users, certificates, enrolments] = await Promise.all([
             prisma.user.findMany({
                 where: { organization_id: organizationId, status: 'ACTIVE' },
@@ -224,12 +223,7 @@ export class ComplianceRepository {
             prisma.courseEnrolment.findMany({
                 where: {
                     organization_id: organizationId,
-                    course: {
-                        organization_id: organizationId,
-                        deleted_at: null,
-                        status: 'PUBLISHED',
-                        is_template: false,
-                    },
+                    course: validCourseWhere,
                 },
                 include: { course: true }
             })
@@ -360,6 +354,8 @@ export class ComplianceRepository {
      * Mandatory training completion tracker
      */
     async getMandatoryTraining(organizationId: string) {
+        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
+
         const [users, courses, enrolments] = await Promise.all([
             prisma.user.findMany({
                 where: { organization_id: organizationId, status: 'ACTIVE' },
@@ -367,10 +363,7 @@ export class ComplianceRepository {
             }),
             prisma.course.findMany({
                 where: {
-                    organization_id: organizationId,
-                    deleted_at: null,
-                    status: 'PUBLISHED',
-                    is_template: false,
+                    ...validCourseWhere,
                     mandatory: true
                 },
                 select: { id: true, title: true, category: true }
@@ -378,12 +371,7 @@ export class ComplianceRepository {
             prisma.courseEnrolment.findMany({
                 where: {
                     organization_id: organizationId,
-                    course: {
-                        organization_id: organizationId,
-                        deleted_at: null,
-                        status: 'PUBLISHED',
-                        is_template: false,
-                    },
+                    course: validCourseWhere,
                 },
                 select: { course_id: true, user_id: true, status: true }
             })
@@ -530,16 +518,14 @@ export class ComplianceRepository {
      * Assign training to user in real-time (only using published courses belonging to the organisation)
      */
     async assignTraining(organizationId: string, data: { userId: string; courseId?: string; title?: string; category?: string }) {
+        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
         let courseId = data.courseId;
 
         if (courseId) {
             const validCourse = await prisma.course.findFirst({
                 where: {
+                    ...validCourseWhere,
                     id: courseId,
-                    organization_id: organizationId,
-                    deleted_at: null,
-                    status: 'PUBLISHED',
-                    is_template: false,
                 },
             });
             if (!validCourse) {
@@ -548,10 +534,7 @@ export class ComplianceRepository {
         } else {
             const existingCourse = await prisma.course.findFirst({
                 where: {
-                    organization_id: organizationId,
-                    deleted_at: null,
-                    status: 'PUBLISHED',
-                    is_template: false,
+                    ...validCourseWhere,
                     ...(data.title ? { title: { contains: data.title, mode: 'insensitive' } } : {}),
                 },
                 orderBy: { sort_order: 'asc' },

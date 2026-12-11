@@ -1,26 +1,16 @@
 import { prisma } from '../../config/database';
 import { Prisma } from '@prisma/client';
+import { coursesRepository } from './courses.repository';
 
 export class EnrolmentsRepository {
-    private buildValidCourseFilter(organizationId: string): Prisma.CourseWhereInput {
-        return {
-            organization_id: organizationId,
-            deleted_at: null,
-            status: 'PUBLISHED',
-            is_template: false,
-            NOT: {
-                AND: [
-                    { description: 'Statutory training module assigned via Compliance Hub.' },
-                    { sections: { none: {} } },
-                ],
-            },
-        };
+    private async buildValidCourseFilter(organizationId: string): Promise<Prisma.CourseWhereInput> {
+        return coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
     }
 
     async findAll(organizationId: string, filter?: { userId?: string; user_id?: string; courseId?: string; course_id?: string; status?: string }) {
         const where: Prisma.CourseEnrolmentWhereInput = {
             organization_id: organizationId,
-            course: this.buildValidCourseFilter(organizationId),
+            course: await this.buildValidCourseFilter(organizationId),
         };
 
         if (filter?.userId || filter?.user_id) where.user_id = filter.userId || filter.user_id;
@@ -132,7 +122,7 @@ export class EnrolmentsRepository {
     async getEnrolmentStats(organizationId: string, userId?: string) {
         const where: Prisma.CourseEnrolmentWhereInput = {
             organization_id: organizationId,
-            course: this.buildValidCourseFilter(organizationId),
+            course: await this.buildValidCourseFilter(organizationId),
         };
         if (userId) where.user_id = userId;
 
@@ -153,7 +143,7 @@ export class EnrolmentsRepository {
                 organization_id: organizationId,
                 user_id: userId,
                 course_id: courseId,
-                course: this.buildValidCourseFilter(organizationId),
+                course: await this.buildValidCourseFilter(organizationId),
             },
             include: {
                 lesson_progress: true,

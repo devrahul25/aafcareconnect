@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../config/database';
+import { coursesRepository } from '../courses/courses.repository';
 
 export const getSuperAdminDashboard = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -112,6 +113,8 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
       return;
     }
 
+    const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(orgId, { publishedOnly: true });
+
     const [organization, users, certificates, enrolments, auditLogs] = await Promise.all([
       prisma.organization.findUnique({
         where: { id: orgId },
@@ -127,12 +130,7 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
       prisma.courseEnrolment.findMany({
         where: {
           organization_id: orgId,
-          course: {
-            organization_id: orgId,
-            deleted_at: null,
-            status: 'PUBLISHED',
-            is_template: false,
-          },
+          course: validCourseWhere,
         },
         include: { 
           user: { select: { id: true, full_name: true, email: true } },
