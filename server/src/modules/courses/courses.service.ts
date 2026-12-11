@@ -74,6 +74,18 @@ export class CoursesService {
     return reordered;
   }
 
+  async reorderLessons(
+    organizationId: string | null,
+    courseId: string,
+    sectionId: string,
+    lessonOrders: { id: string; type: string; sort_order: number }[],
+  ) {
+    await this.verifySectionExists(organizationId, courseId, sectionId);
+    const reordered = await coursesRepository.reorderLessons(organizationId, sectionId, lessonOrders);
+    await this.syncIfTemplate(organizationId, courseId);
+    return reordered;
+  }
+
   // Videos
   async addVideoToSection(organizationId: string | null, courseId: string, sectionId: string, data: any) {
     await this.verifySectionExists(organizationId, courseId, sectionId);

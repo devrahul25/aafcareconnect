@@ -10,6 +10,9 @@ export const createCourseSchema = z.object({
     duration_minutes: z.number().int().positive().optional(),
     pass_mark: z.number().int().min(0).max(100).optional(),
     certificate_enabled: z.boolean().default(true),
+    certificate_title: z.string().max(200).optional().or(z.literal('')),
+    expiry_months: z.number().int().min(0).optional(),
+    auto_issue: z.boolean().default(true),
     allow_retake: z.boolean().default(true),
     mandatory: z.boolean().default(false),
     target_roles: z.array(z.string()).default([]),
@@ -28,8 +31,8 @@ export const updateCourseSchema = z.object({
     pass_mark: z.number().int().min(0).max(100).optional(),
     certificate_enabled: z.boolean().optional(),
     certificate_title: z.string().max(200).optional().or(z.literal('')),
-    cpd_hours: z.number().min(0).optional(),
-    expiry_months: z.number().int().min(0).optional(),
+    cpd_hours: z.number().min(0).nullable().optional(),
+    expiry_months: z.number().int().min(0).nullable().optional(),
     auto_issue: z.boolean().optional(),
     allow_retake: z.boolean().optional(),
     status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(),
@@ -60,6 +63,16 @@ export const reorderSectionsSchema = z.object({
   body: z.object({
     sections: z.array(z.object({
       id: z.string().uuid(),
+      sort_order: z.number().int(),
+    })),
+  }),
+});
+
+export const reorderLessonsSchema = z.object({
+  body: z.object({
+    lessons: z.array(z.object({
+      id: z.string().uuid(),
+      type: z.enum(['VIDEO', 'DOCUMENT', 'DOWNLOAD', 'RICH_TEXT', 'EXTERNAL_LINK', 'QUIZ']),
       sort_order: z.number().int(),
     })),
   }),

@@ -112,6 +112,7 @@ export default function CoursePlayer() {
   const [completedLessons, setCompletedLessons] = useState(new Set());
   const [passedCourse, setPassedCourse] = useState(false);
   const [showCertificate, setShowCertificate] = useState(false);
+  const [issuedCertificate, setIssuedCertificate] = useState(null);
   const [lastQuizScore, setLastQuizScore] = useState(100);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
@@ -140,8 +141,13 @@ export default function CoursePlayer() {
 
   const completeCourseMutation = useMutation({
     mutationFn: (score) => apiClient.post(`/course-enrolments/${enrolmentData.id}/complete`, { score }),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      const completionData = res?.data?.data || res?.data || {};
+      if (completionData?.issued_certificate) {
+        setIssuedCertificate(completionData.issued_certificate);
+      }
       setPassedCourse(true);
+      queryClient.invalidateQueries({ queryKey: ['learner-course', courseId] });
       queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['learner-certificates'] });
@@ -354,9 +360,13 @@ export default function CoursePlayer() {
         <CertificateScreen
           course={{
             ...transformedCourse,
-            cert_id: enrolmentData?.id
+            cert_id: issuedCertificate?.id
+              ? `CERT-${String(issuedCertificate.id).substring(0, 8).toUpperCase()}`
+              : enrolmentData?.id
               ? `ENR-${String(enrolmentData.id).substring(0, 8).toUpperCase()}`
               : transformedCourse?.cert_id,
+            issued_at: issuedCertificate?.issue_date || enrolmentData?.completed_date || undefined,
+            expiry_date: issuedCertificate?.expiry_date || undefined,
           }}
           learnerName={learnerName}
           organisationName={

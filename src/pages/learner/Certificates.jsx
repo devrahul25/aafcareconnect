@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import { Award, Download, Search, FileText, Loader2 } from "lucide-react";
 import CertificateViewer from "@/components/cpd/CertificateViewer";
+import { computeCertificateExpiry } from "@/components/course/CertificateTemplate";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
@@ -59,12 +60,8 @@ export default function Certificates() {
           return;
         }
         const issueDate = e.completed_date || e.updated_at;
-        let expiryDate = null;
-        if (issueDate && course.expiry_months > 0) {
-          const exp = new Date(issueDate);
-          exp.setMonth(exp.getMonth() + Number(course.expiry_months));
-          expiryDate = exp.toISOString();
-        }
+        const computedExp = issueDate ? computeCertificateExpiry(issueDate, course.expiry_months) : null;
+        const expiryDate = computedExp ? computedExp.toISOString() : null;
         const hours =
           Number(course.cpd_hours) > 0
             ? Number(course.cpd_hours)

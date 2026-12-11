@@ -43,6 +43,7 @@ export class CoursesRepository {
     return prisma.course.create({
       data: {
         ...data,
+        expiry_months: data.expiry_months ?? 12,
         organization_id: organizationId,
         created_by: userId,
         updated_by: userId,
@@ -290,6 +291,39 @@ export class CoursesRepository {
     );
   }
 
+  async reorderLessons(
+    organizationId: string | null,
+    sectionId: string,
+    lessonOrders: { id: string; type: string; sort_order: number }[],
+  ) {
+    return prisma.$transaction(
+      lessonOrders.map((item) => {
+        if (item.type === 'VIDEO') {
+          return prisma.video.updateMany({
+            where: { id: item.id, section_id: sectionId, organization_id: organizationId },
+            data: { sort_order: item.sort_order },
+          });
+        }
+        if (item.type === 'DOCUMENT' || item.type === 'DOWNLOAD') {
+          return prisma.document.updateMany({
+            where: { id: item.id, section_id: sectionId, organization_id: organizationId },
+            data: { sort_order: item.sort_order },
+          });
+        }
+        if (item.type === 'RICH_TEXT' || item.type === 'EXTERNAL_LINK') {
+          return prisma.richTextLesson.updateMany({
+            where: { id: item.id, section_id: sectionId, organization_id: organizationId },
+            data: { sort_order: item.sort_order },
+          });
+        }
+        return prisma.quiz.updateMany({
+          where: { id: item.id, section_id: sectionId, organization_id: organizationId },
+          data: { sort_order: item.sort_order },
+        });
+      }),
+    );
+  }
+
   // Videos
   async createVideo(organizationId: string | null, sectionId: string, data: any) {
     return prisma.video.create({ data: { ...data, section_id: sectionId, organization_id: organizationId } });
@@ -438,6 +472,11 @@ export class CoursesRepository {
 
     const exact = unused.find((c) => c.sort_order === target.sort_order && c.title === target.title);
     if (exact) return exact;
+
+    if (target.title) {
+      const byTitle = unused.find((c) => c.title === target.title);
+      if (byTitle) return byTitle;
+    }
 
     const byOrder = unused.find((c) => c.sort_order === target.sort_order);
     if (byOrder) return byOrder;

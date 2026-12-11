@@ -79,6 +79,16 @@ export const reorderSections = asyncHandler(async (req: Request, res: Response) 
   sendResponse(res, 200, { message: 'Sections reordered successfully' });
 });
 
+export const reorderLessons = asyncHandler(async (req: Request, res: Response) => {
+  await coursesService.reorderLessons(
+    null,
+    req.params.courseId as string,
+    req.params.sectionId as string,
+    req.body.lessons,
+  );
+  sendResponse(res, 200, { message: 'Lessons reordered successfully' });
+});
+
 // Video Controllers
 export const addVideo = asyncHandler(async (req: Request, res: Response) => {
   const video = await coursesService.addVideoToSection(null, req.params.courseId as string, req.params.sectionId as string, req.body);

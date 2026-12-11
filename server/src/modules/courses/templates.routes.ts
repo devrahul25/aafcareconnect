@@ -31,6 +31,7 @@ router.patch('/:courseId/sections/:sectionId', validate(validator.updateSectionS
 router.put('/:courseId/sections/:sectionId', validate(validator.updateSectionSchema), controller.updateSection);
 router.delete('/:courseId/sections/:sectionId', controller.deleteSection);
 router.post('/:courseId/sections/reorder', validate(validator.reorderSectionsSchema), controller.reorderSections);
+router.post('/:courseId/sections/:sectionId/lessons/reorder', validate(validator.reorderLessonsSchema), controller.reorderLessons);
 
 // --- Content Routes ---
 router.post('/:courseId/sections/:sectionId/videos', validate(validator.createVideoSchema), controller.addVideo);

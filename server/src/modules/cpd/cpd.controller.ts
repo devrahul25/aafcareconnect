@@ -3,6 +3,7 @@ import { prisma } from '../../config/database';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { CertificateStatus } from '@prisma/client';
+import { computeCertificateExpiry } from '../../shared/utils/date';
 
 export const listCertificates = asyncHandler(async (req: Request, res: Response) => {
     const orgId = req.organizationId!;
@@ -201,12 +202,25 @@ export const verifyCertificate = asyncHandler(async (req: Request, res: Response
 
         if (enrolment && enrolment.course && enrolment.course.certificate_enabled !== false) {
             const course = enrolment.course;
-            const issueDate = enrolment.completed_date || enrolment.updated_at;
-            let expiryDate: Date | null = null;
-            if (issueDate && course.expiry_months && Number(course.expiry_months) > 0) {
-                expiryDate = new Date(issueDate);
-                expiryDate.setMonth(expiryDate.getMonth() + Number(course.expiry_months));
-            }
+            const certTitle = (course.certificate_title || course.title || 'Training Course').trim();
+            const matchingCpdCert = await prisma.cPDCertificate.findFirst({
+                where: {
+                    organization_id: enrolment.organization_id,
+                    user_id: enrolment.user_id,
+                    OR: [
+                        { title: { equals: certTitle, mode: 'insensitive' } },
+                        { title: { equals: course.title, mode: 'insensitive' } },
+                    ],
+                },
+            });
+
+            const issueDate = matchingCpdCert?.issue_date || enrolment.completed_date || enrolment.updated_at;
+            const expiryDate =
+                matchingCpdCert?.expiry_date !== undefined && matchingCpdCert?.expiry_date !== null
+                    ? matchingCpdCert.expiry_date
+                    : issueDate
+                    ? computeCertificateExpiry(new Date(issueDate), course.expiry_months)
+                    : null;
             const hours =
                 Number(course.cpd_hours) > 0
                     ? Number(course.cpd_hours)
@@ -216,7 +230,7 @@ export const verifyCertificate = asyncHandler(async (req: Request, res: Response
 
             return sendResponse(res, 200, {
                 certificate_number: `ENR-${String(enrolment.id).substring(0, 8).toUpperCase()}`,
-                title: (course.certificate_title || course.title || 'Training Course').trim(),
+                title: certTitle,
                 holder_name: enrolment.user?.full_name || 'Learner',
                 organisation_name: course.organization?.name || 'AAF CareConnect',
                 organisation_logo: course.organization?.certificate_logo_url || course.organization?.logo_url || null,
@@ -225,7 +239,7 @@ export const verifyCertificate = asyncHandler(async (req: Request, res: Response
                 cpd_hours: hours,
                 issued_at: issueDate,
                 expires_at: expiryDate,
-                status: computeStatus(expiryDate),
+                status: computeStatus(expiryDate, matchingCpdCert?.status),
                 verified: true,
             });
         }

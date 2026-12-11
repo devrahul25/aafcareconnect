@@ -95,6 +95,7 @@ export default function CertificateViewer({ cert, onClose }) {
                   organisationName={effectiveOrgName}
                   organisationLogo={effectiveOrgLogo}
                   issueDate={cert.issued}
+                  expiryDate={cert.expiry || cert.expires_at || cert.expiry_date || null}
                   level={cert.level || "Foundation"}
                   category={cert.category || "General"}
                   cpdHours={cert.hours ?? 0}

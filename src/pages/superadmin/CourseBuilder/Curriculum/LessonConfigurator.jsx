@@ -15,7 +15,7 @@ import {
   Info, Check, Sparkles, AlertCircle, AlertTriangle, Percent
 } from 'lucide-react';
 
-export default function LessonConfigurator({ isOpen, onClose, courseId, sectionId, type, lesson, onSuccess }) {
+export default function LessonConfigurator({ isOpen, onClose, courseId, sectionId, type, lesson, defaultSortOrder = 0, onSuccess }) {
   const queryClient = useQueryClient();
   const initialUrl = lesson?.s3_key || lesson?.content || lesson?.cloudfront_url || '';
   const hasExternalUrl = Boolean(initialUrl && /^https?:\/\//i.test(initialUrl) && !isLegacyPlaceholderUrl(initialUrl));
@@ -111,7 +111,7 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
       const res = await apiClient.post(`/templates/${courseId}/sections/${sectionId}/quizzes`, {
         title: title.trim() || "Module Assessment Quiz",
         pass_mark: parseInt(passMark) || 80,
-        sort_order: 0
+        sort_order: defaultSortOrder
       });
       return res.data;
     },
@@ -133,7 +133,10 @@ export default function LessonConfigurator({ isOpen, onClose, courseId, sectionI
     mutationFn: () => {
       const trimmedUrl = url.trim();
       let endpoint = '';
-      let payload = { title: title.trim(), sort_order: activeLesson?.sort_order || 0 };
+      let payload = {
+        title: title.trim(),
+        sort_order: activeLesson ? (activeLesson.sort_order ?? 0) : defaultSortOrder,
+      };
 
       if (type === 'VIDEO') {
         endpoint = 'videos';

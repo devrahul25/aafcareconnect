@@ -17,12 +17,38 @@ export function formatCertDate(d) {
   return `${dd}.${mm}.${yyyy}`;
 }
 
+export function addMonthsSafely(baseDate, months) {
+  const result = new Date(baseDate.getTime());
+  const targetDay = result.getDate();
+  result.setDate(1);
+  result.setMonth(result.getMonth() + months);
+  const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+  result.setDate(Math.min(targetDay, lastDay));
+  return result;
+}
+
+export function resolveValidityMonths(expiryMonths) {
+  if (expiryMonths === null || expiryMonths === undefined || expiryMonths === "") return 12;
+  const parsed = Math.trunc(Number(expiryMonths));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 12;
+}
+
+export function computeCertificateExpiry(issueDate, expiryMonths) {
+  if (!issueDate) return null;
+  const base = new Date(issueDate);
+  if (isNaN(base.getTime())) return null;
+  const months = resolveValidityMonths(expiryMonths);
+  if (months <= 0) return null;
+  return addMonthsSafely(base, months);
+}
+
 export default function CertificateTemplate({
   learnerName = "Learner",
   courseTitle = "Training Course",
   organisationName = "AAF CareConnect",
   organisationLogo = null,
   issueDate = null,
+  expiryDate = null,
   level = "Foundation",
   category = "General",
   cpdHours = 0,
@@ -69,6 +95,7 @@ export default function CertificateTemplate({
   }, [certNumber, verifyFullUrl]);
 
   const formattedDate = formatCertDate(issueDate);
+  const formattedExpiry = expiryDate ? formatCertDate(expiryDate) : null;
   const numericHours = typeof cpdHours === "number" ? cpdHours : parseFloat(String(cpdHours || "0"));
   const formattedDuration = !isNaN(numericHours)
     ? `${numericHours} ${numericHours === 1 ? "Hour" : "Hours"}`
@@ -318,11 +345,19 @@ export default function CertificateTemplate({
                 </div>
               </div>
 
-              {/* Column 2: Date & CPD Duration */}
+              {/* Column 2: Date, Valid Until & CPD Duration */}
               <div className="px-4 space-y-1.5">
-                <div>
-                  <span className="text-[#718096] text-[10px] block font-medium">Date:</span>
-                  <span className="font-bold text-[#0A2540] block">{formattedDate}</span>
+                <div className={formattedExpiry ? "grid grid-cols-2 gap-2" : ""}>
+                  <div>
+                    <span className="text-[#718096] text-[10px] block font-medium">Date:</span>
+                    <span className="font-bold text-[#0A2540] block">{formattedDate}</span>
+                  </div>
+                  {formattedExpiry && (
+                    <div>
+                      <span className="text-[#718096] text-[10px] block font-medium">Valid Until:</span>
+                      <span className="font-bold text-[#0A2540] block">{formattedExpiry}</span>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <span className="text-[#718096] text-[10px] block font-medium">CPD Duration:</span>

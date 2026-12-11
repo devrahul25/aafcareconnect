@@ -3,6 +3,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { Link } from "react-router-dom";
 import { Play, CheckCircle2, Clock, BookOpen, Loader2, Award } from "lucide-react";
 import CertificateViewer from "@/components/cpd/CertificateViewer";
+import { computeCertificateExpiry } from "@/components/course/CertificateTemplate";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
@@ -35,10 +36,9 @@ export default function MyLearning() {
 
     const issueDate = matchedCpd?.issue_date || matchedCpd?.created_at || enrolment.completed_date || enrolment.updated_at;
     let expiryDate = matchedCpd?.expiry_date || null;
-    if (!expiryDate && issueDate && Number(course.expiry_months) > 0) {
-      const exp = new Date(issueDate);
-      exp.setMonth(exp.getMonth() + Number(course.expiry_months));
-      expiryDate = exp.toISOString();
+    if (!expiryDate && issueDate) {
+      const exp = computeCertificateExpiry(issueDate, course.expiry_months);
+      expiryDate = exp ? exp.toISOString() : null;
     }
 
     const hours =

@@ -2,6 +2,7 @@ import { enrolmentsRepository } from './enrolments.repository';
 import { coursesRepository } from './courses.repository';
 import { AppError } from '../../shared/errors/AppError';
 import { prisma } from '../../config/database';
+import { computeCertificateExpiry, resolveValidityMonths } from '../../shared/utils/date';
 
 export class EnrolmentsService {
     async getEnrolments(organizationId: string, query?: any) {
@@ -72,21 +73,48 @@ export class EnrolmentsService {
     }
 
     async completeEnrolment(organizationId: string, id: string, score: number) {
-        const enrolment = await this.getEnrolmentById(organizationId, id);
-        const course = enrolment.course as any;
+        let enrolment = await this.getEnrolmentById(organizationId, id);
+        let course = enrolment.course as any;
+
+        // Ensure org child course has the latest expiry_months & certificate config from its template
+        if (course?.parent_template_id) {
+            const didSync = await coursesRepository.syncCourseFromParentTemplateIfStale(course);
+            if (didSync) {
+                enrolment = await this.getEnrolmentById(organizationId, id);
+                course = enrolment.course as any;
+            }
+        }
+
         const passed = score >= (course?.pass_mark || 80);
+        const completedAt = new Date();
 
         const updateData: any = {
             progress_percent: 100,
             score,
-            completed_date: new Date(),
+            completed_date: completedAt,
             status: passed ? 'COMPLETED' : 'FAILED',
         };
 
         const updated = await enrolmentsRepository.update(organizationId, id, updateData);
+        let issuedCertificate: any = null;
 
         if (passed && course && course.certificate_enabled !== false && course.auto_issue !== false) {
             const certTitle = (course.certificate_title || course.title || 'Course Certificate').trim();
+            const org = await prisma.organization.findUnique({
+                where: { id: organizationId },
+                select: { name: true },
+            });
+
+            const issueDate = completedAt;
+            const expiryDate = computeCertificateExpiry(issueDate, course.expiry_months);
+
+            const cpdHours =
+                Number(course.cpd_hours) > 0
+                    ? Number(course.cpd_hours)
+                    : course.duration_minutes && Number(course.duration_minutes) > 0
+                    ? Number((Number(course.duration_minutes) / 60).toFixed(1))
+                    : null;
+
             const existingCert = await prisma.cPDCertificate.findFirst({
                 where: {
                     organization_id: organizationId,
@@ -98,43 +126,38 @@ export class EnrolmentsService {
                 },
             });
 
-            if (!existingCert) {
-                const org = await prisma.organization.findUnique({
-                    where: { id: organizationId },
-                    select: { name: true },
+            const certData = {
+                title: certTitle,
+                provider: org?.name || 'AAF CareConnect',
+                category: course.category || 'General',
+                issue_date: issueDate,
+                expiry_date: expiryDate,
+                cpd_hours: cpdHours,
+                status: 'VALID' as const,
+                verified: true,
+            };
+
+            if (existingCert) {
+                issuedCertificate = await prisma.cPDCertificate.update({
+                    where: { id: existingCert.id },
+                    data: certData,
                 });
-                const issueDate = new Date();
-                let expiryDate: Date | null = null;
-                if (course.expiry_months && Number(course.expiry_months) > 0) {
-                    expiryDate = new Date(issueDate);
-                    expiryDate.setMonth(expiryDate.getMonth() + Number(course.expiry_months));
-                }
-
-                const cpdHours =
-                    Number(course.cpd_hours) > 0
-                        ? Number(course.cpd_hours)
-                        : course.duration_minutes && Number(course.duration_minutes) > 0
-                        ? Number((Number(course.duration_minutes) / 60).toFixed(1))
-                        : null;
-
-                await prisma.cPDCertificate.create({
+            } else {
+                issuedCertificate = await prisma.cPDCertificate.create({
                     data: {
                         organization_id: organizationId,
                         user_id: enrolment.user_id,
-                        title: certTitle,
-                        provider: org?.name || 'AAF CareConnect',
-                        category: course.category || 'General',
-                        issue_date: issueDate,
-                        expiry_date: expiryDate,
-                        cpd_hours: cpdHours,
-                        status: 'VALID',
-                        verified: true,
+                        ...certData,
                     },
                 });
             }
         }
 
-        return updated;
+        return {
+            ...updated,
+            validity_months: course ? resolveValidityMonths(course.expiry_months) : 12,
+            issued_certificate: issuedCertificate,
+        };
     }
 
     async getLearnerCourse(organizationId: string, userId: string, courseId: string) {

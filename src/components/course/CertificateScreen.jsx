@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { Award, Download, CheckCircle2, BookOpen, Clock, Loader2 } from "lucide-react";
 import confetti from "canvas-confetti";
-import CertificateTemplate from "./CertificateTemplate";
+import CertificateTemplate, {
+  computeCertificateExpiry,
+  formatCertDate,
+  resolveValidityMonths,
+} from "./CertificateTemplate";
 import { downloadCertificateFromElement } from "@/lib/certificatePdf";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
@@ -29,9 +33,14 @@ export default function CertificateScreen({ course, learnerName, organisationNam
       : course?.duration_minutes > 0
       ? Number((course.duration_minutes / 60).toFixed(1))
       : 0;
-  const validityLabel = course?.expiry_months
-    ? `${course.expiry_months} months from issue`
-    : "2 years from issue";
+  const issueDate = course?.issued_at ? new Date(course.issued_at) : new Date();
+  const validMonths = resolveValidityMonths(course?.expiry_months);
+  const expiryDate = course?.expiry_date
+    ? new Date(course.expiry_date)
+    : computeCertificateExpiry(issueDate, course?.expiry_months);
+  const validityLabel = expiryDate
+    ? `${formatCertDate(expiryDate)} (${validMonths} ${validMonths === 1 ? "month" : "months"})`
+    : "No expiry";
 
   useEffect(() => {
     confetti({ particleCount: 140, spread: 90, origin: { y: 0.45 }, colors: ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6"] });
@@ -66,8 +75,15 @@ export default function CertificateScreen({ course, learnerName, organisationNam
           </div>
           <h2 className="font-heading font-bold text-2xl text-slate-900 mb-1">Congratulations!</h2>
           <p className="text-slate-500 text-sm mb-6">
-            You've completed <span className="font-semibold text-slate-900">{course?.title}</span> and earned a certificate worth{" "}
-            <span className="font-bold text-emerald-600">{earnedCpd} CPD {earnedCpd === 1 ? "hour" : "hours"}</span>.
+            You've completed <span className="font-semibold text-slate-900">{course?.title}</span>
+            {earnedCpd > 0 ? (
+              <>
+                {" "}and earned a certificate worth{" "}
+                <span className="font-bold text-emerald-600">{earnedCpd} CPD {earnedCpd === 1 ? "hour" : "hours"}</span>.
+              </>
+            ) : (
+              " and earned your completion certificate."
+            )}
           </p>
 
           {/* High-Fidelity Certificate Preview Card */}
@@ -80,7 +96,8 @@ export default function CertificateScreen({ course, learnerName, organisationNam
                   courseTitle={course?.certificate_title || course?.title || "Training Course"}
                   organisationName={effectiveOrgName}
                   organisationLogo={effectiveOrgLogo}
-                  issueDate={new Date()}
+                  issueDate={issueDate}
+                  expiryDate={expiryDate}
                   level={course?.level || "Foundation"}
                   category={course?.category || "General"}
                   cpdHours={earnedCpd}
