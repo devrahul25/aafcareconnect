@@ -1,0 +1,857 @@
+.aaf-landing {
+  --navy: #092b49;
+  --deep: #082340;
+  --blue: #164c92;
+  --teal: #167b86;
+  --gold: #f5c35d;
+  --ink: #122c46;
+  --muted: #486277;
+  --line: #d9e6ec;
+  --pale: #eff8fa;
+  --white: #fff;
+  margin: 0;
+  font: 16px/1.5 Arial, Helvetica, sans-serif;
+  color: var(--ink);
+  background: #fff;
+  min-height: 100vh;
+}
+
+.aaf-landing *,
+.aaf-landing *::before,
+.aaf-landing *::after {
+  box-sizing: border-box;
+}
+
+.aaf-landing a {
+  color: inherit;
+}
+
+.aaf-landing a:focus-visible,
+.aaf-landing button:focus-visible {
+  outline: 3px solid #de8a14;
+  outline-offset: 4px;
+}
+
+.aaf-landing .wrap {
+  width: min(1500px, 94%);
+  margin: auto;
+}
+
+.aaf-landing .top {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+
+.aaf-landing .top .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px 0;
+}
+
+.aaf-landing .brand {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.aaf-landing .brand strong {
+  font-size: clamp(20px, 2.2vw, 31px);
+  letter-spacing: -1.2px;
+  white-space: nowrap;
+  color: var(--navy);
+}
+
+.aaf-landing .brand sup {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.aaf-landing .script {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: normal;
+}
+
+.aaf-landing .brand .script {
+  font-size: 13px;
+  color: var(--blue);
+}
+
+.aaf-landing nav {
+  display: flex;
+  gap: 19px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.aaf-landing nav a {
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 5px 0;
+}
+
+.aaf-landing nav a:hover {
+  text-decoration: underline;
+}
+
+.aaf-landing .nav-recruit {
+  border-bottom: 3px solid var(--gold);
+}
+
+.aaf-landing .motto {
+  background: var(--gold);
+  padding: 9px 13px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.aaf-landing .hero {
+  background: linear-gradient(115deg, #0a2949, #14476b 70%, #0b314d);
+  color: white;
+}
+
+.aaf-landing .hero .wrap {
+  display: grid;
+  grid-template-columns: minmax(250px, 1.1fr) minmax(0, 2fr) minmax(190px, 0.85fr);
+  gap: 23px;
+  align-items: center;
+  padding: 34px 0;
+}
+
+.aaf-landing .eyebrow {
+  font-size: 12px;
+  letter-spacing: 1.8px;
+  color: var(--gold);
+  font-weight: bold;
+}
+
+.aaf-landing h1 {
+  font-size: clamp(28px, 3vw, 45px);
+  line-height: 1.08;
+  margin: 12px 0 15px;
+  letter-spacing: -1px;
+  font-weight: 700;
+}
+
+.aaf-landing h1 span {
+  color: var(--gold);
+}
+
+.aaf-landing .hero-copy p {
+  font-size: 15px;
+  color: #e5f0fa;
+  margin: 0 0 20px;
+}
+
+.aaf-landing .hero-copy .script {
+  font-size: 20px;
+  color: #fff;
+}
+
+.aaf-landing .heart {
+  color: var(--gold);
+}
+
+.aaf-landing .access h2 {
+  text-align: center;
+  font-size: 25px;
+  line-height: 1.2;
+  margin: 0;
+  font-weight: 700;
+}
+
+.aaf-landing .access > p {
+  text-align: center;
+  color: #e3edf6;
+  margin: 4px 0 17px;
+  font-size: 14px;
+}
+
+.aaf-landing .access-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.aaf-landing .access-card {
+  background: #f0f7fd;
+  color: var(--ink);
+  border: 1px solid #d8e6ef;
+  border-radius: 12px;
+  padding: 14px 9px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.aaf-landing .access-card:nth-child(2) {
+  background: #fff8e9;
+}
+
+.aaf-landing .access-card:nth-child(3) {
+  background: #e9f7f8;
+}
+
+.aaf-landing .access-card:nth-child(4) {
+  background: #fff8e9;
+  border: 2px solid var(--gold);
+}
+
+.aaf-landing .ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #dceafa;
+  display: grid;
+  place-items: center;
+  color: var(--navy);
+  margin-bottom: 10px;
+  flex: none;
+}
+
+.aaf-landing .ico svg {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.aaf-landing .access-card:nth-child(2) .ico,
+.aaf-landing .access-card:nth-child(4) .ico,
+.aaf-landing .recruit .agency .ico {
+  background: #f9dc94;
+}
+
+.aaf-landing .access-card:nth-child(3) .ico {
+  background: #c8ebeb;
+}
+
+.aaf-landing .access-card h3 {
+  font-size: 15px;
+  line-height: 1.25;
+  margin: 0 0 7px;
+  font-weight: 700;
+}
+
+.aaf-landing .access-card p {
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0 0 13px;
+  flex: 1;
+}
+
+.aaf-landing .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 13px;
+  border-radius: 6px;
+  background: var(--navy);
+  color: white;
+  font-size: 13px;
+  font-weight: bold;
+  text-decoration: none;
+  line-height: 1.3;
+  text-align: center;
+  border: none;
+  cursor: pointer;
+}
+
+.aaf-landing .btn:hover {
+  background: #164c75;
+}
+
+.aaf-landing .btn.gold {
+  background: var(--gold);
+  color: #132941;
+}
+
+.aaf-landing .btn.gold:hover {
+  background: #ffd584;
+}
+
+.aaf-landing .btn.outline {
+  background: transparent;
+  color: var(--navy);
+  border: 1px solid var(--navy);
+}
+
+.aaf-landing .btn.outline:hover {
+  background: #e9f4fa;
+}
+
+.aaf-landing .access-card .btn {
+  width: 100%;
+  padding: 10px 4px;
+  font-size: 11px;
+}
+
+.aaf-landing .hero-photo {
+  height: 100%;
+  min-height: 245px;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  background: #133a55;
+  margin: 0;
+}
+
+.aaf-landing .hero-photo img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  object-position: 53% center;
+}
+
+.aaf-landing .hero-photo figcaption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 30px 14px 14px;
+  background: linear-gradient(transparent, #082340d9);
+  color: white;
+  font-size: 18px;
+  text-align: right;
+}
+
+.aaf-landing .benefits {
+  background: #edf8fb;
+}
+
+.aaf-landing .benefits .wrap {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 18px 0;
+  gap: 16px;
+}
+
+.aaf-landing .benefit {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-right: 1px solid #d7e7ed;
+  padding-right: 10px;
+}
+
+.aaf-landing .benefit:last-child {
+  border: 0;
+}
+
+.aaf-landing .benefit .ico {
+  width: 37px;
+  height: 37px;
+  background: #d7eff2;
+  color: #126779;
+  margin: 0;
+}
+
+.aaf-landing .benefit .ico svg {
+  width: 22px;
+  height: 22px;
+}
+
+.aaf-landing .benefit strong {
+  display: block;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.aaf-landing .benefit small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.aaf-landing .recruit {
+  margin: 22px auto;
+  background: #f8f6f1;
+  border: 1px solid #ece5da;
+  border-radius: 15px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1.55fr 1fr 1fr;
+  align-items: stretch;
+}
+
+.aaf-landing .recruit-photo {
+  width: 100%;
+  height: 100%;
+  min-height: 176px;
+  object-fit: cover;
+}
+
+.aaf-landing .recruit-intro {
+  padding: 20px 21px;
+  align-self: center;
+}
+
+.aaf-landing .recruit-intro h2 {
+  font-size: 24px;
+  line-height: 1.15;
+  margin: 0 0 9px;
+  color: var(--deep);
+  font-weight: 700;
+}
+
+.aaf-landing .recruit-intro p {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+
+.aaf-landing .eligibility {
+  display: inline-block;
+  background: #ffebbb;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.aaf-landing .recruit-option {
+  padding: 18px 16px;
+  background: #ffffffb8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-left: 1px solid #e8e1d5;
+}
+
+.aaf-landing .recruit-option .ico {
+  width: 39px;
+  height: 39px;
+  margin-bottom: 7px;
+}
+
+.aaf-landing .recruit-option h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.aaf-landing .recruit-option p {
+  font-size: 13px;
+  line-height: 1.4;
+  flex: 1;
+  margin: 6px 0 13px;
+}
+
+.aaf-landing .recruit-option .btn {
+  width: 100%;
+}
+
+.aaf-landing .section {
+  padding: 6px 0 27px;
+}
+
+.aaf-landing .section-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 15px;
+}
+
+.aaf-landing .section h2 {
+  font-size: 23px;
+  line-height: 1.2;
+  color: var(--blue);
+  margin: 0 0 5px;
+  font-weight: 700;
+}
+
+.aaf-landing .section-head p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.aaf-landing .section-head a {
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--blue);
+  white-space: nowrap;
+}
+
+.aaf-landing .learning-layout {
+  display: grid;
+  grid-template-columns: 2fr 1.1fr 0.65fr;
+  gap: 18px;
+}
+
+.aaf-landing .courses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.aaf-landing .course {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+
+.aaf-landing .course img {
+  width: 100%;
+  height: 112px;
+  object-fit: cover;
+}
+
+.aaf-landing .course-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.aaf-landing .tag {
+  font-size: 10px;
+  font-weight: bold;
+  background: #e3eefc;
+  border-radius: 12px;
+  padding: 3px 8px;
+  align-self: flex-start;
+}
+
+.aaf-landing .tag.mandatory {
+  background: #fbe3e6;
+}
+
+.aaf-landing .tag.specialist {
+  background: #dff2ef;
+}
+
+.aaf-landing .course h3 {
+  font-size: 16px;
+  line-height: 1.25;
+  margin: 7px 0;
+  font-weight: 700;
+}
+
+.aaf-landing .course p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 15px;
+  flex: 1;
+}
+
+.aaf-landing .course .btn {
+  width: 100%;
+}
+
+.aaf-landing .portal {
+  border: 1px solid var(--line);
+  background: #f3f9fc;
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.aaf-landing .portal h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.aaf-landing .portal p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0 0 13px;
+}
+
+.aaf-landing .portal ul {
+  padding-left: 20px;
+  font-size: 14px;
+  margin: 0 0 17px;
+  list-style: disc;
+  flex: 1;
+}
+
+.aaf-landing .portal li {
+  margin: 8px 0;
+}
+
+.aaf-landing .portal .btn {
+  width: 100%;
+}
+
+.aaf-landing .support img {
+  width: 100%;
+  height: 145px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.aaf-landing .support-card {
+  background: var(--pale);
+  padding: 12px;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+
+.aaf-landing .support-card h3 {
+  font-size: 15px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.aaf-landing .support-card p {
+  font-size: 13px;
+  margin: 4px 0 12px;
+}
+
+.aaf-landing .support-card .btn {
+  width: 100%;
+}
+
+.aaf-landing .impact {
+  background: #e7f5f8;
+  padding: 19px 0;
+}
+
+.aaf-landing .impact .wrap {
+  display: flex;
+  justify-content: space-around;
+  gap: 15px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: bold;
+  color: #14566c;
+}
+
+.aaf-landing .footer {
+  background: var(--navy);
+  color: white;
+  padding: 20px 0;
+}
+
+.aaf-landing .footer .wrap {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.aaf-landing .footer a,
+.aaf-landing .footer button {
+  font-size: 13px;
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.aaf-landing .footer a:hover,
+.aaf-landing .footer button:hover {
+  text-decoration: underline;
+}
+
+.aaf-landing .footer .links {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.aaf-landing .footer strong {
+  font-size: 21px;
+}
+
+.aaf-landing .footer small {
+  color: #cde1ef;
+}
+
+.aaf-landing .skip {
+  position: absolute;
+  left: 8px;
+  top: -80px;
+  background: #fff;
+  color: var(--navy);
+  padding: 10px;
+  z-index: 20;
+}
+
+.aaf-landing .skip:focus {
+  top: 8px;
+}
+
+@media (max-width: 1250px) {
+  .aaf-landing .hero .wrap {
+    grid-template-columns: 1fr 2fr;
+  }
+  .aaf-landing .hero-photo {
+    display: none;
+  }
+  .aaf-landing .top .motto {
+    display: none;
+  }
+  .aaf-landing .benefits .wrap {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .aaf-landing .benefit:nth-child(3) {
+    border: 0;
+  }
+  .aaf-landing .recruit {
+    grid-template-columns: 1fr 1.4fr 1fr 1fr;
+  }
+  .aaf-landing .recruit-intro h2 {
+    font-size: 21px;
+  }
+  .aaf-landing .learning-layout {
+    grid-template-columns: 2fr 1fr;
+  }
+  .aaf-landing .support {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 12px;
+  }
+  .aaf-landing .support img {
+    height: 110px;
+    object-position: center 40%;
+  }
+  .aaf-landing .support-card {
+    margin: 0;
+  }
+}
+
+@media (max-width: 850px) {
+  .aaf-landing .top .wrap {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .aaf-landing .hero .wrap {
+    grid-template-columns: 1fr;
+    padding: 28px 0;
+  }
+  .aaf-landing .hero-copy {
+    max-width: 620px;
+  }
+  .aaf-landing .access-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .aaf-landing .access h2,
+  .aaf-landing .access > p {
+    text-align: left;
+  }
+  .aaf-landing .recruit {
+    grid-template-columns: 1fr 1fr;
+  }
+  .aaf-landing .recruit-intro {
+    grid-column: 2;
+  }
+  .aaf-landing .recruit-option {
+    border-top: 1px solid #e8e1d5;
+  }
+  .aaf-landing .learning-layout {
+    grid-template-columns: 1fr;
+  }
+  .aaf-landing .support {
+    grid-column: auto;
+  }
+  .aaf-landing .benefits .wrap {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .aaf-landing .benefit:nth-child(3) {
+    border-right: 1px solid #d7e7ed;
+  }
+  .aaf-landing .benefit:nth-child(even) {
+    border: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .aaf-landing .wrap {
+    width: 92%;
+  }
+  .aaf-landing .brand {
+    gap: 4px;
+    display: block;
+  }
+  .aaf-landing .brand .script {
+    display: block;
+  }
+  .aaf-landing .top nav {
+    gap: 12px;
+  }
+  .aaf-landing .top nav a {
+    font-size: 12px;
+  }
+  .aaf-landing .access-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .aaf-landing .access-card {
+    padding: 14px 10px;
+  }
+  .aaf-landing .access-card .btn {
+    font-size: 12px;
+  }
+  .aaf-landing .benefits .wrap {
+    gap: 12px;
+  }
+  .aaf-landing .benefit {
+    gap: 7px;
+  }
+  .aaf-landing .benefit small {
+    font-size: 11px;
+  }
+  .aaf-landing .benefit .ico {
+    width: 31px;
+    height: 31px;
+  }
+  .aaf-landing .recruit {
+    grid-template-columns: 1fr;
+  }
+  .aaf-landing .recruit-intro {
+    grid-column: auto;
+  }
+  .aaf-landing .recruit-photo {
+    height: 140px;
+    min-height: 0;
+  }
+  .aaf-landing .recruit-option {
+    border-left: 0;
+  }
+  .aaf-landing .courses {
+    grid-template-columns: 1fr;
+  }
+  .aaf-landing .course img {
+    height: 155px;
+  }
+  .aaf-landing .section-head {
+    align-items: flex-start;
+  }
+  .aaf-landing .support {
+    grid-template-columns: 1fr;
+  }
+  .aaf-landing .support img {
+    height: 150px;
+  }
+  .aaf-landing .impact .wrap {
+    justify-content: flex-start;
+  }
+}

@@ -242,7 +242,9 @@ export const AuthProvider = ({ children }) => {
       authApi.logout(refreshToken).catch(() => { });
     }
 
-    if (redirectToLogin) {
+    if (typeof redirectToLogin === 'string') {
+      window.location.href = redirectToLogin;
+    } else if (redirectToLogin) {
       window.location.href = '/login';
     }
   }, []);

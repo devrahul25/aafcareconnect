@@ -38,6 +38,21 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+const PUBLIC_PATHS = ['/', '/login', '/register', '/forgot-password', '/reset-password', '/verify'];
+
+function isOnPublicPath() {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname || '/';
+  return PUBLIC_PATHS.some((p) => (p === '/' ? path === '/' : path === p || path.startsWith(`${p}/`)));
+}
+
+function redirectToLoginIfNeeded() {
+  if (typeof window === 'undefined') return;
+  if (!isOnPublicPath()) {
+    window.location.href = '/login';
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Response interceptor — silent refresh on 401, force logout on replay
 // ---------------------------------------------------------------------------
@@ -57,7 +72,7 @@ apiClient.interceptors.response.use(
     // Replay-attack detected — force full logout immediately
     if (error.response?.status === 403 && error.response?.data?.code === 'AUTH_REPLAY_DETECTED') {
       tokenStorage.clearTokens();
-      window.location.href = '/login';
+      redirectToLoginIfNeeded();
       return Promise.reject(error);
     }
 
@@ -74,7 +89,7 @@ apiClient.interceptors.response.use(
       const refreshToken = tokenStorage.getRefreshToken();
       if (!refreshToken) {
         tokenStorage.clearTokens();
-        window.location.href = '/login';
+        redirectToLoginIfNeeded();
         return Promise.reject(error);
       }
 
@@ -106,7 +121,7 @@ apiClient.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null);
         tokenStorage.clearTokens();
-        window.location.href = '/login';
+        redirectToLoginIfNeeded();
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

@@ -1,3 +1,5 @@
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, BookOpen, Award, PenTool,
@@ -66,6 +68,24 @@ const COMING_SOON = [
 export default function Sidebar({ user, collapsed, setCollapsed }) {
   const location = useLocation();
   const { logout, hasRole, hasPermission } = useAuth();
+  const [confirmLandingOpen, setConfirmLandingOpen] = useState(false);
+  const [loggingOutToLanding, setLoggingOutToLanding] = useState(false);
+
+  useEffect(() => {
+    if (!confirmLandingOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !loggingOutToLanding) {
+        setConfirmLandingOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmLandingOpen, loggingOutToLanding]);
+
+  const handleConfirmGoLanding = async () => {
+    setLoggingOutToLanding(true);
+    await logout("/");
+  };
   const isSuperAdmin = hasRole("super_admin") || user?.role === "super_admin";
   const isLearner = !isSuperAdmin && !hasRole("trainer") && (!user?.role || user?.role === "learner");
 
@@ -98,8 +118,13 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
 
   return (
     <aside className={`sidebar flex flex-col h-screen sticky top-0 flex-shrink-0 transition-all duration-200 ${collapsed ? "w-[60px]" : "w-[220px]"} z-30`}>
-      {/* Logo */}
-      <div className={`flex items-center h-16 px-4 flex-shrink-0 border-b border-white/5 ${collapsed ? "justify-center" : "gap-3"}`}>
+      {/* Logo - click prompts to log out and visit landing page */}
+      <button
+        type="button"
+        onClick={() => setConfirmLandingOpen(true)}
+        title="Go to AAF CareConnect Landing Page"
+        className={`flex items-center h-16 px-4 flex-shrink-0 border-b border-white/5 text-left hover:bg-white/5 transition-colors cursor-pointer ${collapsed ? "justify-center" : "gap-3"}`}
+      >
         <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center flex-shrink-0">
           <span className="text-white font-bold text-[11px] font-heading">AAF</span>
         </div>
@@ -109,7 +134,7 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
             <p className="text-blue-400 font-heading font-bold text-sm leading-tight">CareConnect™</p>
           </div>
         )}
-      </div>
+      </button>
 
       {/* User chip */}
       {!collapsed && user && (
@@ -177,6 +202,58 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
         className="absolute -right-3 top-[72px] w-6 h-6 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-slate-300 hover:text-white z-10 transition-colors">
         {collapsed ? <ChevronRight size={11} /> : <ChevronLeft size={11} />}
       </button>
+
+      {/* Logout & Landing Page Confirmation Popup */}
+      {confirmLandingOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => !loggingOutToLanding && setConfirmLandingOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sidebar-landing-logout-title"
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+                  <LogOut size={18} />
+                </div>
+                <div>
+                  <h3 id="sidebar-landing-logout-title" className="text-base font-bold text-slate-900">
+                    Log out to Landing Page?
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    You are currently signed in. To go to the AAF CareConnect landing page, you will be logged out of your current session.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={loggingOutToLanding}
+                  onClick={() => setConfirmLandingOpen(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={loggingOutToLanding}
+                  onClick={handleConfirmGoLanding}
+                  className="h-9 px-4 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-60 inline-flex items-center gap-1.5"
+                >
+                  <LogOut size={13} />
+                  {loggingOutToLanding ? "Logging out..." : "Log Out & Go to Home"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </aside>
   );
 }

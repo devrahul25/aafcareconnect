@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock, Loader2, CheckCircle2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
@@ -7,10 +7,27 @@ import { firebaseSignIn } from "@/lib/firebase";
 import { authApi } from "@/api/authApi";
 import { useAuth } from "@/lib/AuthContext";
 
+const PORTAL_META = {
+  learner: {
+    title: "Learner Login",
+    subtitle: "Sign in to access your courses, certificates and progress",
+  },
+  "foster-carer": {
+    title: "Foster Carer Login",
+    subtitle: "Sign in to continue training and track compliance",
+  },
+  organisation: {
+    title: "Organisation Login",
+    subtitle: "Sign in to manage teams, training and compliance",
+  },
+};
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { portal } = useParams();
   const { login } = useAuth();
+  const portalInfo = portal ? PORTAL_META[portal] : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,7 +72,7 @@ export default function Login() {
           role: mockRole,
           organization_id: "233bdbbc-413b-44f4-b6f4-72394de4e22a"
         });
-        navigate("/", { replace: true });
+        navigate("/dashboard", { replace: true });
         return;
       }
 
@@ -64,7 +81,7 @@ export default function Login() {
       const result = await authApi.login(idToken);
       const { access_token, refresh_token, user } = result.data;
       login(access_token, refresh_token, user);
-      navigate("/", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Invalid email or password.");
     } finally {
@@ -74,8 +91,13 @@ export default function Login() {
 
   return (
     <AuthLayout
-      title="Welcome to AafCareConnect"
-      subtitle="Sign in to continue"
+      title={portalInfo?.title || "Welcome to AafCareConnect"}
+      subtitle={portalInfo?.subtitle || "Sign in to continue"}
+      footer={
+        <Link to="/" className="text-slate-600 hover:text-slate-900 hover:underline transition-colors">
+          ← Back to Home
+        </Link>
+      }
     >
       {successMessage && (
         <div className="mb-6 p-3.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold text-center border border-emerald-200 flex items-center justify-center gap-2">
