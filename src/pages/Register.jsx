@@ -68,7 +68,7 @@ export default function Register() {
       const result = await authApi.verifyOtp(email, otpCode);
       const { access_token, refresh_token, user } = result.data;
       login(access_token, refresh_token, user);
-      navigate("/", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Invalid verification code.");
     } finally {
@@ -99,7 +99,7 @@ export default function Register() {
       const result = await authApi.socialLogin(idToken);
       const { access_token, refresh_token, user } = result.data;
       login(access_token, refresh_token, user);
-      navigate("/", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Google sign-up failed.");
     } finally {

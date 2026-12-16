@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 
@@ -478,60 +479,62 @@ export default function LandingPage() {
         </div>
       </footer>
 
-      {activeModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setModalKey(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="landing-modal-title"
-        >
+      {activeModal &&
+        createPortal(
           <div
-            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 text-left"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setModalKey(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="landing-modal-title"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                  {activeModal.badge}
-                </span>
-                <h3 id="landing-modal-title" className="text-lg font-bold text-slate-900 mt-2">
-                  {activeModal.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalKey(null)}
-                aria-label="Close modal"
-                className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center flex-shrink-0"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <p className="text-sm text-slate-700 leading-relaxed">{activeModal.description}</p>
-            <p className="text-xs text-slate-500 leading-relaxed">{activeModal.details}</p>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalKey(null)}
-                className="h-9 px-4 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Close
-              </button>
-              {activeModal.primaryCta && (
-                <Link
-                  to={activeModal.primaryCta.to}
-                  className="h-9 px-4 rounded-lg bg-[#092b49] text-white text-xs font-semibold hover:bg-[#164c75] inline-flex items-center justify-center"
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 text-left"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    {activeModal.badge}
+                  </span>
+                  <h3 id="landing-modal-title" className="text-lg font-bold text-slate-900 mt-2">
+                    {activeModal.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalKey(null)}
+                  aria-label="Close modal"
+                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center flex-shrink-0"
                 >
-                  {activeModal.primaryCta.label} →
-                </Link>
-              )}
+                  <X size={16} />
+                </button>
+              </div>
+
+              <p className="text-sm text-slate-700 leading-relaxed">{activeModal.description}</p>
+              <p className="text-xs text-slate-500 leading-relaxed">{activeModal.details}</p>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalKey(null)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                {activeModal.primaryCta && (
+                  <Link
+                    to={activeModal.primaryCta.to}
+                    className="h-9 px-4 rounded-lg bg-[#092b49] !text-white text-xs font-semibold hover:bg-[#164c75] inline-flex items-center justify-center no-underline"
+                  >
+                    {activeModal.primaryCta.label} →
+                  </Link>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

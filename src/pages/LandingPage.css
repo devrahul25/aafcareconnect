@@ -22,7 +22,7 @@
   box-sizing: border-box;
 }
 
-.aaf-landing a {
+:where(.aaf-landing a) {
   color: inherit;
 }
 
