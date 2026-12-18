@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Search, Plus, BookTemplate, Edit3, Copy, Archive, Loader2 } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Search, Plus, BookTemplate, Edit3, Copy, Archive, ArchiveRestore, Trash2, Loader2, X, AlertTriangle } from "lucide-react";
 import { Link } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/use-toast";
 
 export default function CourseTemplates() {
   const [search, setSearch] = useState("");
+  const [confirmAction, setConfirmAction] = useState(null); // { type: 'archive' | 'unarchive' | 'delete', template }
   const queryClient = useQueryClient();
 
   const { data: response, isLoading, isError } = useQuery({
@@ -27,16 +28,60 @@ export default function CourseTemplates() {
     }
   });
 
+  const archiveMutation = useMutation({
+    mutationFn: ({ id, status }) => apiClient.patch(`/templates/${id}`, { status }),
+    onSuccess: (_res, variables) => {
+      const archived = variables.status === 'ARCHIVED';
+      toast({
+        title: archived ? "Template Archived" : "Template Restored",
+        description: archived
+          ? "The course has been archived and hidden from active organisation catalogues."
+          : "The course has been restored to Draft.",
+      });
+      setConfirmAction(null);
+      queryClient.invalidateQueries({ queryKey: ['templates'] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update template status.", variant: "destructive" });
+    }
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id) => apiClient.delete(`/templates/${id}`),
     onSuccess: () => {
       toast({ title: "Template Deleted", description: "The template has been permanently removed." });
+      setConfirmAction(null);
       queryClient.invalidateQueries({ queryKey: ['templates'] });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to delete template.", variant: "destructive" });
     }
   });
+
+  const isMutatingConfirm = archiveMutation.isPending || deleteMutation.isPending;
+
+  useEffect(() => {
+    if (!confirmAction) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !isMutatingConfirm) {
+        setConfirmAction(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmAction, isMutatingConfirm]);
+
+  const handleConfirmSubmit = () => {
+    if (!confirmAction) return;
+    const { type, template } = confirmAction;
+    if (type === 'archive') {
+      archiveMutation.mutate({ id: template.id, status: 'ARCHIVED' });
+    } else if (type === 'unarchive') {
+      archiveMutation.mutate({ id: template.id, status: 'DRAFT' });
+    } else if (type === 'delete') {
+      deleteMutation.mutate(template.id);
+    }
+  };
 
   const templates = response?.data || [];
   
@@ -145,17 +190,35 @@ export default function CourseTemplates() {
                         >
                           <Copy size={16} />
                         </button>
-                        <button 
-                          className="text-slate-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded transition-colors disabled:opacity-50" 
-                          title="Archive"
-                          disabled={deleteMutation.isPending}
-                          onClick={() => {
-                            if (window.confirm("Are you sure you want to permanently delete this template?")) {
-                              deleteMutation.mutate(t.id);
-                            }
-                          }}
+                        {t.status === 'ARCHIVED' ? (
+                          <button
+                            type="button"
+                            className="text-slate-400 hover:text-emerald-600 p-1.5 hover:bg-emerald-50 rounded transition-colors disabled:opacity-50"
+                            title="Unarchive"
+                            disabled={isMutatingConfirm}
+                            onClick={() => setConfirmAction({ type: 'unarchive', template: t })}
+                          >
+                            <ArchiveRestore size={16} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-slate-400 hover:text-amber-600 p-1.5 hover:bg-amber-50 rounded transition-colors disabled:opacity-50"
+                            title="Archive"
+                            disabled={isMutatingConfirm}
+                            onClick={() => setConfirmAction({ type: 'archive', template: t })}
+                          >
+                            <Archive size={16} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="text-slate-400 hover:text-red-600 p-1.5 hover:bg-red-50 rounded transition-colors disabled:opacity-50"
+                          title="Delete"
+                          disabled={isMutatingConfirm}
+                          onClick={() => setConfirmAction({ type: 'delete', template: t })}
                         >
-                          <Archive size={16} />
+                          <Trash2 size={16} />
                         </button>
                       </div>
                     </td>
@@ -166,6 +229,98 @@ export default function CourseTemplates() {
           </div>
         )}
       </div>
+
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !isMutatingConfirm && setConfirmAction(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="course-action-modal-title"
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                    confirmAction.type === 'delete'
+                      ? 'bg-red-50 text-red-600'
+                      : confirmAction.type === 'archive'
+                      ? 'bg-amber-50 text-amber-600'
+                      : 'bg-emerald-50 text-emerald-600'
+                  }`}
+                >
+                  {confirmAction.type === 'delete' ? (
+                    <AlertTriangle size={18} />
+                  ) : confirmAction.type === 'archive' ? (
+                    <Archive size={18} />
+                  ) : (
+                    <ArchiveRestore size={18} />
+                  )}
+                </div>
+                <div>
+                  <h3 id="course-action-modal-title" className="text-base font-bold text-slate-900">
+                    {confirmAction.type === 'delete'
+                      ? 'Permanently Delete Course?'
+                      : confirmAction.type === 'archive'
+                      ? 'Archive Course Template?'
+                      : 'Restore Archived Course?'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    {confirmAction.type === 'delete'
+                      ? `This will permanently delete "${confirmAction.template.title}" and remove it from all organisations. This cannot be undone.`
+                      : confirmAction.type === 'archive'
+                      ? `This will mark "${confirmAction.template.title}" as ARCHIVED and hide it from active organisation and learner catalogues while keeping your template record.`
+                      : `This will restore "${confirmAction.template.title}" to DRAFT status so you can review or publish it again.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isMutatingConfirm}
+                onClick={() => setConfirmAction(null)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center flex-shrink-0 disabled:opacity-50"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isMutatingConfirm}
+                onClick={() => setConfirmAction(null)}
+                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isMutatingConfirm}
+                onClick={handleConfirmSubmit}
+                className={`h-9 px-4 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 ${
+                  confirmAction.type === 'delete'
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : confirmAction.type === 'archive'
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {isMutatingConfirm && <Loader2 size={13} className="animate-spin" />}
+                {confirmAction.type === 'delete'
+                  ? 'Delete Permanently'
+                  : confirmAction.type === 'archive'
+                  ? 'Archive Course'
+                  : 'Restore to Draft'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
