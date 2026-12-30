@@ -103,6 +103,7 @@ export default function CoursePlayer() {
   const [showCertificate, setShowCertificate] = useState(false);
   const [issuedCertificate, setIssuedCertificate] = useState(null);
   const [lastQuizScore, setLastQuizScore] = useState(100);
+  const [quizInProgress, setQuizInProgress] = useState(false);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
   // Initialize completed lessons from backend data on load
@@ -219,6 +220,10 @@ export default function CoursePlayer() {
   const lockedAfterIndex = firstBlockedStepPos === -1 ? Infinity : firstBlockedStepPos;
 
   const selectLesson = (mi, li) => {
+    if (quizInProgress) {
+      toast({ title: "Please finish the quiz first", description: "You cannot open another lesson until you have answered every question." });
+      return;
+    }
     const target = allLessons.find((l) => l._mi === mi && l._li === li);
     const targetIdx = allLessons.indexOf(target);
     if (target && !completedLessons.has(target.id) && targetIdx > lockedAfterIndex) {
@@ -406,6 +411,8 @@ export default function CoursePlayer() {
       return (
         <CardAssessment
           key={lesson.id}
+          attemptKey={enrolmentData?.id ? `${enrolmentData.id}:${lesson.id}` : null}
+          onInProgressChange={setQuizInProgress}
           questions={lesson.questions || []}
           passMark={lesson.pass_mark || transformedCourse.pass_mark || 80}
           courseTitle={transformedCourse.title}
@@ -452,10 +459,10 @@ export default function CoursePlayer() {
           lessonTitle={lesson?.title}
           progressPercent={progressPercent}
           estimatedTime={estimatedTime}
-          isFirst={isFirst}
+          isFirst={isFirst || quizInProgress}
           isLast={isLast}
           isCompleted={isCurrentLessonCompleted}
-          disableNext={isCurrentStepBlocked || showCertificate}
+          disableNext={isCurrentStepBlocked || showCertificate || quizInProgress}
           disableMarkComplete={isCurrentStepBlocked}
           lockLabel={lesson?.type === "DOCUMENT" ? "Scroll PDF to End" : lesson?.type === "QUIZ" ? "Pass the Quiz" : "Watch Full Video"}
           onPrev={goPrev}

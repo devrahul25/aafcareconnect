@@ -1,8 +1,18 @@
 // @ts-nocheck
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { CheckCircle2, XCircle, RotateCcw, Award, ArrowRight, Sparkles, Zap, Brain } from "lucide-react";
 import confetti from "canvas-confetti";
 import CircularProgress from "./CircularProgress";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 function shuffle(arr) {
   const a = [...arr];
@@ -13,26 +23,22 @@ function shuffle(arr) {
   return a;
 }
 
-// Single card-based question with AI feedback
-function QuestionCard({ q, qi, total, onAnswer }) {
+// One question: choose an answer, confirm it, then see the explanation. A submitted answer is final.
+function QuestionCard({ q, qi, total, onSubmit, onContinue }) {
   const [selected, setSelected] = useState(null);
-  const [aiFeedback, setAiFeedback] = useState(null);
-  const [loadingFeedback, setLoadingFeedback] = useState(false);
-  const answered = selected !== null;
+  const [answered, setAnswered] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const correct = answered && selected === q.correct;
+  const isLastQuestion = qi + 1 >= total;
 
-  const handleSelect = async (oi) => {
-    if (answered) return;
-    setSelected(oi);
-    setLoadingFeedback(true);
-    const isCorrect = oi === q.correct;
+  const submitAnswer = () => {
+    if (answered || selected === null) return;
+    const isCorrect = selected === q.correct;
+    setAnswered(true);
+    onSubmit(isCorrect);
     if (isCorrect) {
       confetti({ particleCount: 40, spread: 60, origin: { y: 0.6 }, colors: ["#2563eb", "#10b981", "#f59e0b"] });
     }
-    // Use the static explanation provided with the question.
-    // AI-powered personalised feedback will be added in a future sprint.
-    setAiFeedback(q.explanation);
-    setLoadingFeedback(false);
   };
 
   return (
@@ -75,7 +81,8 @@ function QuestionCard({ q, qi, total, onAnswer }) {
               return (
                 <button
                   key={oi}
-                  onClick={() => handleSelect(oi)}
+                  onClick={() => setSelected(oi)}
+                  aria-pressed={isSelected}
                   disabled={answered}
                   className={`w-full text-left text-sm font-medium px-4 py-3.5 rounded-xl border-2 flex items-center gap-3 transition-all duration-200 ${cls}`}
                 >
@@ -95,6 +102,38 @@ function QuestionCard({ q, qi, total, onAnswer }) {
           </div>
         </div>
 
+        {!answered && (
+          <button
+            onClick={() => setConfirming(true)}
+            disabled={selected === null}
+            className="w-full h-11 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
+          >
+            Next <ArrowRight size={14} />
+          </button>
+        )}
+
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md rounded-xl">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Are you ready to submit your answer?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Once you have submitted it, you cannot change your answer or go back to this question.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {selected !== null && (
+              <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3">
+                Your answer: <span className="font-semibold text-slate-900">{q.options[selected]}</span>
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel>Not yet</AlertDialogCancel>
+              <AlertDialogAction onClick={submitAnswer} className="bg-blue-600 text-white hover:bg-blue-500">
+                Submit answer
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {/* AI Feedback */}
         {answered && (
           <div className={`rounded-2xl p-4 border animate-fade-in ${correct ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"}`}>
@@ -106,25 +145,15 @@ function QuestionCard({ q, qi, total, onAnswer }) {
                 <p className={`text-xs font-bold uppercase tracking-wider mb-1.5 ${correct ? "text-emerald-700" : "text-amber-700"}`}>
                   AI Coach · {correct ? "Well done!" : "Learning moment"}
                 </p>
-                {loadingFeedback ? (
-                  <div className="flex items-center gap-1.5 h-5">
-                    {[0, 150, 300].map((d) => (
-                      <span key={d} className={`w-1.5 h-1.5 rounded-full animate-bounce ${correct ? "bg-emerald-400" : "bg-amber-400"}`} style={{ animationDelay: `${d}ms` }} />
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-slate-700 leading-relaxed">{aiFeedback}</p>
-                )}
+                <p className="text-sm text-slate-700 leading-relaxed">{q.explanation}</p>
               </div>
             </div>
-            {!loadingFeedback && (
-              <button
-                onClick={() => onAnswer(selected === q.correct)}
-                className={`mt-3 w-full h-9 text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors ${correct ? "bg-emerald-600 text-white hover:bg-emerald-500" : "bg-amber-500 text-white hover:bg-amber-400"}`}
-              >
-                {qi + 1 < total ? "Next Question" : "See Results"} <ArrowRight size={14} />
-              </button>
-            )}
+            <button
+              onClick={onContinue}
+              className={`mt-3 w-full h-10 text-sm font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors ${correct ? "bg-emerald-600 text-white hover:bg-emerald-500" : "bg-amber-500 text-white hover:bg-amber-400"}`}
+            >
+              {isLastQuestion ? "See Results" : "Continue"} <ArrowRight size={14} />
+            </button>
           </div>
         )}
       </div>
@@ -186,6 +215,43 @@ function ResultsScreen({ score, total, passMark, isFinalStep = true, onRetry, on
   );
 }
 
+// An attempt is kept in the browser, so leaving or refreshing the page cannot reopen a submitted question
+const attemptStorageKey = (attemptKey) => `quiz-attempt:${attemptKey}`;
+
+function readAttempt(attemptKey, signature) {
+  if (!attemptKey) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(attemptStorageKey(attemptKey)));
+    // Questions edited since then make the old attempt meaningless
+    return saved?.signature === signature && Array.isArray(saved.results) && saved.results.length > 0 ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAttempt(attemptKey, attempt) {
+  if (!attemptKey) return;
+  try {
+    if (attempt) localStorage.setItem(attemptStorageKey(attemptKey), JSON.stringify(attempt));
+    else localStorage.removeItem(attemptStorageKey(attemptKey));
+  } catch {
+    // Storage is full or turned off: the quiz still works, it just cannot be resumed
+  }
+}
+
+function randomise(questions) {
+  return shuffle(questions).map((q) => {
+    const rawOpts = Array.isArray(q.options) ? q.options : [];
+    const shuffled = shuffle(rawOpts.map((text, idx) => ({ text, originalIdx: idx })));
+    return {
+      q: q.q || "Question",
+      explanation: q.explanation || "",
+      options: shuffled.map((o) => o.text),
+      correct: shuffled.findIndex((o) => o.originalIdx === q.correct),
+    };
+  });
+}
+
 // Main export — replaces FinalAssessment
 export default function CardAssessment({
   questions,
@@ -193,50 +259,42 @@ export default function CardAssessment({
   courseTitle,
   isFinalStep = true,
   alreadyCompleted = false,
+  attemptKey = null,
   onPass,
   onContinue,
+  onInProgressChange,
 }) {
   const safeQuestions = Array.isArray(questions) ? questions.filter(Boolean) : [];
-  const [seed, setSeed] = useState(() => Date.now());
-  const randomised = useMemo(() => {
-    const ordered = shuffle(safeQuestions);
-    return ordered.map((q) => {
-      const rawOpts = Array.isArray(q.options) ? q.options : [];
-      const opts = rawOpts.map((text, idx) => ({ text, originalIdx: idx }));
-      const shuffled = shuffle(opts);
-      return {
-        q: q.q || "Question",
-        explanation: q.explanation || "",
-        options: shuffled.map((o) => o.text),
-        correct: shuffled.findIndex((o) => o.originalIdx === q.correct),
-      };
-    });
-  }, [seed, questions]);
+  const signature = JSON.stringify(safeQuestions);
+  const [saved] = useState(() => readAttempt(attemptKey, signature));
+  const [randomised, setRandomised] = useState(() => saved?.questions || randomise(safeQuestions));
+  const [results, setResults] = useState(() => saved?.results || []); // one boolean per submitted answer
+  const [current, setCurrent] = useState(results.length);
+  const [retaking, setRetaking] = useState(() => Boolean(saved) && results.length < randomised.length);
+  const done = randomised.length > 0 && current >= randomised.length;
 
-  const [current, setCurrent] = useState(0);
-  const [results, setResults] = useState([]); // array of booleans
-  const [done, setDone] = useState(false);
-  const [retaking, setRetaking] = useState(false);
+  // The course player keeps the learner on the quiz between the first answer and the results
+  const inProgress = results.length > 0 && !done;
+  useEffect(() => {
+    onInProgressChange?.(inProgress);
+    return () => onInProgressChange?.(false);
+  }, [inProgress, onInProgressChange]);
 
-  const handleAnswer = (isCorrect) => {
+  const submitAnswer = (isCorrect) => {
     const next = [...results, isCorrect];
     setResults(next);
-    if (current + 1 >= randomised.length) {
-      setDone(true);
-    } else {
-      setCurrent(current + 1);
-    }
+    writeAttempt(attemptKey, { signature, questions: randomised, results: next });
   };
 
   const retry = () => {
+    writeAttempt(attemptKey, null);
+    setRandomised(randomise(safeQuestions));
     setResults([]);
     setCurrent(0);
-    setDone(false);
     setRetaking(true);
-    setSeed(Date.now());
   };
 
-  if (alreadyCompleted && !retaking && !done) {
+  if (alreadyCompleted && !retaking) {
     return (
       <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
         <div className="max-w-xl mx-auto">
@@ -316,7 +374,8 @@ export default function CardAssessment({
       q={activeQuestion}
       qi={current}
       total={randomised.length}
-      onAnswer={handleAnswer}
+      onSubmit={submitAnswer}
+      onContinue={() => setCurrent(current + 1)}
     />
   );
 }

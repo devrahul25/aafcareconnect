@@ -216,6 +216,7 @@ export default function LandingPage() {
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
+        <i className="lp-progress" aria-hidden="true" />
       </header>
 
       <main id="main">
@@ -238,6 +239,7 @@ export default function LandingPage() {
             </div>
 
             <div className="lp-stage" aria-hidden="true">
+              <i className="lp-disc" />
               <div className="lp-player">
                 <img src={carerAndChildImg} alt="" width="415" height="200" />
                 <div className="lp-player-body">
