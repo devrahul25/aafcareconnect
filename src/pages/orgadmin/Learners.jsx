@@ -23,7 +23,6 @@ export default function Learners({ orgId }) {
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
-    refetchInterval: 15000,
   });
 
   const query = search.trim().toLowerCase();

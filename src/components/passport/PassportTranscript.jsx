@@ -1,6 +1,5 @@
 import { Download, Printer, FileSpreadsheet, CheckCircle2, Clock, BookOpen } from "lucide-react";
 import { fmt } from "@/lib/passportData";
-import { jsPDF } from "jspdf";
 
 export default function PassportTranscript({ transcript = [], profile = {} }) {
   const userName = profile?.name || "Practitioner";
@@ -10,8 +9,9 @@ export default function PassportTranscript({ transcript = [], profile = {} }) {
   const totalHours = transcript.reduce((s, r) => s + (Number(r.hours) || 0), 0);
   const completedCount = transcript.filter(r => r.status === "completed" || r.status === "COMPLETED").length;
 
-  const handlePDF = () => {
+  const handlePDF = async () => {
     try {
+      const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ unit: "mm", format: "a4" });
 
       // Slate Navy Banner

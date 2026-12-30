@@ -23,7 +23,6 @@ export default function MyLearning() {
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
-    refetchInterval: 15000,
   });
 
   // The same figures as the dashboard: expired certificates and quiz results

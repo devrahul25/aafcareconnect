@@ -1,6 +1,5 @@
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
 import { TrendingUp, Download, Shield, Users, Award, AlertTriangle } from "lucide-react";
-import { jsPDF } from "jspdf";
 import { CourseStatesPanel } from "@/components/dashboard/Panels";
 import { formatPercent, scoreText } from "@/lib/training";
 
@@ -11,7 +10,8 @@ export default function ExecutiveDashboard({ kpis, staffList, orgName = "your or
   const fullyCompliant = kpis?.fullyCompliant ?? 0;
   const deptData = kpis?.deptCompliance && kpis.deptCompliance.length > 0 ? kpis.deptCompliance : [];
 
-  const handleReport = () => {
+  const handleReport = async () => {
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({ unit: "mm", format: "a4" });
     doc.setFillColor(15,23,42); doc.rect(0,0,210,50,"F");
     doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(18);

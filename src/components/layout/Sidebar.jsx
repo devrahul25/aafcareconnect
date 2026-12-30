@@ -34,6 +34,8 @@ const SUPER_ADMIN_NAV_ITEMS = [
  */
 const ORG_NAV_ITEMS = [
   { icon: LayoutDashboard, label: "Dashboard",             path: "/dashboard" },
+  // Staff can be assigned courses too
+  { icon: GraduationCap,   label: "My Learning",           path: "/learner/learning" },
   { icon: UsersRound,      label: "My Team",               path: "/team",                   isTeamOnly: true },
   { icon: Users,           label: "Learners",              path: "/orgadmin/learners",      requiredPermission: { resource: "learners", action: "read" } },
   { icon: Briefcase,       label: "Staff",                 path: "/orgadmin/staff",         requiredPermission: { resource: "users", action: "read" } },
@@ -45,9 +47,6 @@ const ORG_NAV_ITEMS = [
   { icon: Settings,        label: "Administration",        path: "/admin",                  requiredPermission: { resource: "admin", action: "manage" } },
   { icon: Building2,       label: "Organisation Settings", path: "/orgadmin/settings",      requiredPermission: { resource: "organization", action: "manage" } },
   { icon: Bell,            label: "Notifications",         path: "/orgadmin/notifications" },
-  
-  // Specific views for learners that should still be accessible if they don't have manage rights
-  { icon: BookOpen,        label: "My Learning",           path: "/learner/learning",       isLearnerOnly: true },
 ];
 
 /**
@@ -115,11 +114,6 @@ export default function Sidebar({ user, collapsed, setCollapsed, menuOpen = fals
           return hasRole("trainer") && !hasRole("org_admin");
         }
 
-        // If it's a learner-only item, only show it if they don't have manage rights (basic user)
-        if (item.isLearnerOnly) {
-           return !hasRole("manager") && !hasRole("org_admin") && !hasRole("trainer");
-        }
-        
         // If no requirements, show to everyone
         return true;
       });
@@ -135,13 +129,13 @@ export default function Sidebar({ user, collapsed, setCollapsed, menuOpen = fals
         title="Go to AAF CareConnect Landing Page"
         className={`flex items-center h-16 px-4 flex-shrink-0 border-b border-white/5 text-left hover:bg-white/5 transition-colors cursor-pointer ${collapsed ? "justify-center" : "gap-3"}`}
       >
-        <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center flex-shrink-0">
-          <span className="text-white font-bold text-[11px] font-heading">AAF</span>
+        <div className="w-8 h-8 rounded-xl bg-gold flex items-center justify-center flex-shrink-0">
+          <span className="text-slate-900 font-bold text-[11px] font-heading">AAF</span>
         </div>
         {!collapsed && (
           <div>
             <p className="text-white font-heading font-bold text-sm leading-tight">AAF</p>
-            <p className="text-blue-400 font-heading font-bold text-sm leading-tight">CareConnect™</p>
+            <p className="text-blue-200 font-heading font-bold text-sm leading-tight">CareConnect™</p>
           </div>
         )}
       </button>
@@ -161,7 +155,7 @@ export default function Sidebar({ user, collapsed, setCollapsed, menuOpen = fals
             </div>
             <div className="min-w-0">
               <p className="text-slate-200 text-xs font-semibold truncate leading-tight">{user.full_name || "User"}</p>
-              <p className="text-slate-500 text-[10px] truncate capitalize leading-tight">
+              <p className="text-slate-300 text-[11px] truncate capitalize leading-tight">
                 {user.role?.replace(/_/g, " ") || "Learner"}
               </p>
             </div>
@@ -171,12 +165,12 @@ export default function Sidebar({ user, collapsed, setCollapsed, menuOpen = fals
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-3 space-y-0.5 px-2">
-        {!collapsed && <p className="text-[10px] font-bold uppercase tracking-widest text-slate-600 px-2 pb-1.5">{isSuperAdmin ? "Platform Owner" : "Platform"}</p>}
+        {!collapsed && <p className="text-xs font-semibold text-slate-400 px-2.5 pb-1.5">{isSuperAdmin ? "Platform owner" : "Platform"}</p>}
         {visibleItems.map(({ icon: Icon, label, path }) => {
           const active = location.pathname === path || location.pathname.startsWith(path + "/");
           return (
             <Link key={path} to={path} data-tour={`nav:${path}`} title={collapsed ? label : undefined}
-              className={`sidebar-item flex items-center h-9 max-md:h-11 rounded-lg px-2.5 gap-2.5 text-sm font-medium ${active ? "active" : ""}`}>
+              className={`sidebar-item flex items-center h-10 max-md:h-11 rounded-xl px-2.5 gap-2.5 text-sm font-medium ${active ? "active" : ""}`}>
               <Icon size={16} className="flex-shrink-0" />
               {!collapsed && <span className="truncate">{label}</span>}
             </Link>
@@ -185,13 +179,13 @@ export default function Sidebar({ user, collapsed, setCollapsed, menuOpen = fals
 
         {!isSuperAdmin && (
           <>
-            {!collapsed && <p className="text-[10px] font-bold uppercase tracking-widest text-slate-600 px-2 pt-4 pb-1.5">Coming in Phase 2+</p>}
+            {!collapsed && <p className="text-xs font-semibold text-slate-400 px-2.5 pt-4 pb-1.5">Coming in Phase 2+</p>}
             {collapsed && <div className="my-2 border-t border-white/5" />}
             {COMING_SOON.map(({ icon: Icon, label }) => (
               <div key={label} title={collapsed ? label : undefined}
                 className="sidebar-item flex items-center h-9 rounded-lg px-2.5 gap-2.5 text-sm font-medium opacity-40 cursor-not-allowed select-none">
                 <Icon size={16} className="flex-shrink-0" />
-                {!collapsed && <><span className="truncate flex-1">{label}</span><Lock size={10} className="text-slate-600 flex-shrink-0" /></>}
+                {!collapsed && <><span className="truncate flex-1">{label}</span><Lock size={10} className="flex-shrink-0" /></>}
               </div>
             ))}
           </>

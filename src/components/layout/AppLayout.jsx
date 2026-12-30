@@ -1,5 +1,5 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import WelcomeTour from "./WelcomeTour";
@@ -56,7 +56,9 @@ export default function AppLayout() {
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <TopBar user={user} organisation={organisation} onStartTour={startTour} menuOpen={menuOpen} menuButtonRef={menuButtonRef} onOpenMenu={() => setMenuOpen(true)} />
         <main className="relative flex-1 overflow-y-auto">
-          <Outlet context={{ user, organisationId, organisation }} />
+          <Suspense fallback={<div role="status" aria-label="Loading page" className="flex h-64 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-blue-600" /></div>}>
+            <Outlet context={{ user, organisationId, organisation }} />
+          </Suspense>
         </main>
       </div>
       {tourOpen && <WelcomeTour user={user} onClose={closeTour} onStep={showTourTarget} />}

@@ -60,7 +60,7 @@ export default function DataTable({ columns: allColumns, rows, rowKey = (r) => r
   const current = Math.min(page, pages);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div className="overflow-hidden rounded-3xl bg-white">
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
         <label className="relative min-w-[200px] flex-1 sm:max-w-xs">
           <span className="sr-only">{searchLabel}</span>

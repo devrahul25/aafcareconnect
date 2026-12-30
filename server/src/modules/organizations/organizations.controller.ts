@@ -4,10 +4,13 @@ import { isSuperAdmin } from '../auth/super-admin.guard';
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import { firebaseAuth } from '../../config/firebase';
-import { CoursesService } from '../courses/courses.service';
+import { courseAccessService } from '../courses/course-access.service';
+import { isLearnerRole } from '../auth/authorization.middleware';
+import { AppError } from '../../shared/errors/AppError';
+import { asyncHandler } from '../../shared/utils/asyncHandler';
+import { sendResponse } from '../../shared/utils/response';
 import { EmailService } from '../../shared/providers/email/email.service';
 
-const coursesService = new CoursesService();
 const emailService = new EmailService();
 
 // --- Organization Types ---
@@ -247,18 +250,14 @@ export const createOrganization = async (req: Request, res: Response): Promise<v
     });
 
     // 4. Assign selected course templates to the new organization
+    let coursesFailed = false;
     if (assigned_template_ids && assigned_template_ids.length > 0) {
-      for (const templateId of assigned_template_ids) {
-        try {
-          await coursesService.assignTemplateToOrganization(
-            result.organization.id, 
-            templateId, 
-            result.user.id // Use the new org admin ID as the creator
-          );
-        } catch (err) {
-          console.error(`Failed to assign template ${templateId} to organization ${result.organization.id}`, err);
-          // Don't fail the whole request, continue assigning the rest
-        }
+      try {
+        await courseAccessService.give(result.organization.id, assigned_template_ids, result.user.id);
+      } catch (err) {
+        // The organisation exists by now, so report it and let the super admin add them in its Courses tab
+        console.error(`Failed to assign courses to organization ${result.organization.id}`, err);
+        coursesFailed = true;
       }
     }
 
@@ -286,6 +285,7 @@ export const createOrganization = async (req: Request, res: Response): Promise<v
           name: result.user.full_name
         },
         subscription: result.subscription,
+        courses_failed: coursesFailed,
         tempPassword, // Returning just for the frontend prototype to show in the success modal/alert
         emailPreviewUrl: null
       }
@@ -320,7 +320,23 @@ export const listOrganizations = async (req: Request, res: Response): Promise<vo
       orderBy: { created_at: 'desc' }
     });
 
-    res.status(200).json({ success: true, data: organizations });
+    // People in use, next to the limits of the plan
+    const people = await prisma.user.findMany({
+      where: { deleted_at: null, status: 'ACTIVE' },
+      select: { organization_id: true, user_roles: { select: { role: { select: { name: true } } } } },
+    });
+    const counts = new Map<string, { learners: number; staff: number }>();
+    for (const person of people) {
+      const count = counts.get(person.organization_id) ?? { learners: 0, staff: 0 };
+      if (person.user_roles.every((ur) => isLearnerRole(ur.role.name))) count.learners++;
+      else count.staff++;
+      counts.set(person.organization_id, count);
+    }
+
+    res.status(200).json({
+      success: true,
+      data: organizations.map((o) => ({ ...o, people: counts.get(o.id) ?? { learners: 0, staff: 0 } })),
+    });
   } catch (error: any) {
     console.error('List Organizations Error:', error);
     res.status(500).json({ error: 'Failed to list organizations' });
@@ -389,54 +405,7 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
     });
 
     if (Array.isArray(assigned_template_ids)) {
-      const templateIds: string[] = assigned_template_ids;
-
-      // Find existing assigned templates
-      const existingCourses = await prisma.course.findMany({
-        where: {
-          organization_id: id as string,
-          parent_template_id: { not: null }
-        }
-      });
-
-      const existingTemplateIds: string[] = existingCourses.map(c => c.parent_template_id as string);
-
-      // Templates to add
-      const toAdd = templateIds.filter((tid: string) => !existingTemplateIds.includes(tid));
-      
-      // Templates to remove/archive
-      const toRemove = existingTemplateIds.filter((tid: string) => !templateIds.includes(tid));
-      const toKeep = existingTemplateIds.filter((tid: string) => templateIds.includes(tid));
-
-      // 1. Add new
-      for (const templateId of toAdd) {
-        try {
-          // Find an admin user in the org to attribute creation
-          const orgAdmin = await prisma.user.findFirst({
-            where: { organization_id: id as string },
-            orderBy: { created_at: 'asc' }
-          });
-          await coursesService.assignTemplateToOrganization(id as string, templateId, orgAdmin?.id);
-        } catch (err) {
-          console.error(`Failed to assign template ${templateId}`, err);
-        }
-      }
-
-      // 2. Reactivate ones that were kept (in case they were previously archived)
-      for (const templateId of toKeep) {
-        await prisma.course.updateMany({
-          where: { organization_id: id as string, parent_template_id: templateId },
-          data: { status: 'PUBLISHED', deleted_at: null }
-        });
-      }
-
-      // 3. Archive removed ones
-      for (const templateId of toRemove) {
-        await prisma.course.updateMany({
-          where: { organization_id: id as string, parent_template_id: templateId },
-          data: { status: 'ARCHIVED' }
-        });
-      }
+      await courseAccessService.set(id as string, assigned_template_ids, req.user?.id);
     }
 
     // Return the updated organization with users, subscriptions, and courses included
@@ -460,7 +429,7 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
     res.status(200).json({ success: true, data: updatedOrg || organization });
   } catch (error: any) {
     console.error('Update Organization Error:', error);
-    res.status(500).json({ error: error.message || 'Failed to update organization' });
+    res.status(error instanceof AppError ? error.statusCode : 500).json({ error: error.message || 'Failed to update organization' });
   }
 };
 
@@ -538,3 +507,25 @@ export const getOrganization = async (req: Request, res: Response): Promise<void
     res.status(500).json({ error: 'Failed to get organization' });
   }
 };
+
+// --- Courses an organisation may use (super admin only) ---
+
+export const listOrganizationCourses = asyncHandler(async (req: Request, res: Response) => {
+  sendResponse(res, 200, await courseAccessService.list(req.params.id as string));
+});
+
+const readTemplateIds = (req: Request): string[] => {
+  const ids = req.body?.template_ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || ids.some((id) => typeof id !== 'string')) {
+    throw new AppError('Choose at least one course', 400, 'VALIDATION_ERROR');
+  }
+  return ids;
+};
+
+export const giveOrganizationCourses = asyncHandler(async (req: Request, res: Response) => {
+  sendResponse(res, 200, await courseAccessService.give(req.params.id as string, readTemplateIds(req), req.user?.id));
+});
+
+export const takeOrganizationCourses = asyncHandler(async (req: Request, res: Response) => {
+  sendResponse(res, 200, await courseAccessService.take(req.params.id as string, readTemplateIds(req)));
+});

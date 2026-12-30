@@ -22,7 +22,7 @@ export default function Staff({ orgId }) {
   const fetchStaff = async () => {
       try {
         setLoading(true);
-        const params = { role: 'org_admin,manager,trainer', limit: 1000 };
+        const params = { role: 'staff', limit: 1000 };
         const effectiveOrgId = orgId || user?.organization_id || user?.organization?.id;
         if (effectiveOrgId) {
           params.organization_id = effectiveOrgId;

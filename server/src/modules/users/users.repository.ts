@@ -1,6 +1,23 @@
 import { PrismaClient, UserStatus } from '@prisma/client';
 import { prisma as db } from '../../config/database';
 
+// The spellings isLearnerRole() accepts
+const LEARNER_ROLE_NAMES = ['learner', 'foster_carer', 'foster carer', 'foster-carer', 'carer', 'user'];
+const inLearnerRoles = { role: { name: { in: LEARNER_ROLE_NAMES, mode: 'insensitive' as const } } };
+
+/** role=learner and role=staff split everyone in two; any other value is a list of exact role names. */
+const roleFilter = (role: string) => {
+    // Someone without a role signs in as a learner, and the dashboards count them as one
+    if (role === 'learner') return { user_roles: { every: inLearnerRoles } };
+    if (role === 'staff') {
+        return {
+            user_roles: { some: { NOT: inLearnerRoles } },
+            NOT: { user_roles: { some: { role: { name: 'super_admin' } } } },
+        };
+    }
+    return { user_roles: { some: { role: { name: { in: role.split(',').map((r) => r.trim()) } } } } };
+};
+
 export class UsersRepository {
 
     /**
@@ -26,12 +43,7 @@ export class UsersRepository {
                 { organization: { name: { contains: search, mode: 'insensitive' } } },
             ];
         }
-        if (role) {
-            const roles = role.split(',').map(r => r.trim());
-            const hasRole = { user_roles: { some: { role: { name: { in: roles } } } } };
-            // Someone without a role signs in as a learner, and the dashboards count them as one
-            where.AND = roles.includes('learner') ? { OR: [hasRole, { user_roles: { none: {} } }] } : hasRole;
-        }
+        if (role) where.AND = roleFilter(role);
 
         const [users, total] = await Promise.all([
             db.user.findMany({

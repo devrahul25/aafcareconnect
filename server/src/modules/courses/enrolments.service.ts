@@ -1,5 +1,6 @@
 import { enrolmentsRepository } from './enrolments.repository';
 import { coursesRepository } from './courses.repository';
+import { courseAccessService } from './course-access.service';
 import { AppError } from '../../shared/errors/AppError';
 import { prisma } from '../../config/database';
 import { LessonStatus } from '@prisma/client';
@@ -51,6 +52,24 @@ export class EnrolmentsService {
         }
 
         return enrolmentsRepository.create(organizationId, data);
+    }
+
+    /** Assigns one course to many people at once. People who already have it are left as they are. */
+    async createEnrolments(organizationId: string, courseId: string, userIds: string[]) {
+        await courseAccessService.requireAccess(organizationId, courseId);
+        const ids = [...new Set(userIds)];
+        const people = await prisma.user.findMany({
+            where: { id: { in: ids }, organization_id: organizationId, deleted_at: null },
+            select: { id: true },
+        });
+        if (people.length !== ids.length) {
+            throw new AppError('Some of these people are not in this organisation', 404, 'NOT_FOUND');
+        }
+        const { count } = await prisma.courseEnrolment.createMany({
+            data: people.map((p) => ({ organization_id: organizationId, course_id: courseId, user_id: p.id })),
+            skipDuplicates: true,
+        });
+        return { assigned: count, already_assigned: ids.length - count };
     }
 
     async updateEnrolment(organizationId: string, id: string, data: any) {
@@ -191,6 +210,7 @@ export class EnrolmentsService {
 
     async completeEnrolment(organizationId: string, id: string, userId: string, reportedScore: number) {
         let enrolment = await this.getOwnEnrolment(organizationId, id, userId);
+        await courseAccessService.requireAccess(organizationId, enrolment.course_id);
         const current = await this.findCurrentCompletion(organizationId, enrolment);
         if (current) return current;
 
@@ -305,6 +325,7 @@ export class EnrolmentsService {
         if (!enrolment) {
             throw new AppError('Forbidden: Enrolment not found', 403, 'AUTH_FORBIDDEN');
         }
+        await courseAccessService.requireAccess(organizationId, courseId);
 
         // A passed quiz cannot be taken again, unless the certificate has expired
         if (data.lesson_type === 'QUIZ') {

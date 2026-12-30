@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { apiClient } from '@/api/apiClient';
+import { useAuth } from '@/lib/AuthContext';
 import PageHeader from '@/components/ui/PageHeader';
 import { Loader2, ArrowLeft, User, Briefcase, Shield, Target, FileText, Settings, BookOpen, Activity, ChevronRight, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -24,6 +25,7 @@ const TABS = [
 
 export default function StaffProfile() {
   const { id } = useParams();
+  const { hasRole } = useAuth();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -395,7 +397,7 @@ export default function StaffProfile() {
 
             {/* NEW TABS */}
             {activeTab === 'learners' && <AssignedLearnersTab staffId={id} />}
-            {activeTab === 'courses' && <AssignedCoursesTab staffId={id} />}
+            {activeTab === 'courses' && <AssignedCoursesTab staffId={id} orgId={hasRole("super_admin") ? profile?.organization_id : undefined} />}
             {activeTab === 'activity' && <ActivityLogsTab staffId={id} />}
             {activeTab === 'settings' && <SettingsTab staffId={id} profile={profile} onUpdate={fetchProfile} />}
 

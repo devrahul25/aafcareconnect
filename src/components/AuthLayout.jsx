@@ -11,7 +11,7 @@ export default function AuthLayout({ title, subtitle = undefined, footer = undef
           {/* Logo Circle */}
           <div className="flex justify-center mb-6">
             <div className="w-16 h-16 bg-white rounded-full shadow-sm border border-slate-100 flex items-center justify-center p-3">
-              <img src="/logo.png" alt="AafCareConnect Logo" className="w-full h-full object-contain" />
+              <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-xl bg-gold font-heading text-lg font-bold text-slate-900">AAF</span>
             </div>
           </div>
 

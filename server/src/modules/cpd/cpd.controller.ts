@@ -51,7 +51,7 @@ export const getCertificate = asyncHandler(async (req: Request, res: Response) =
 
 export const createCertificate = asyncHandler(async (req: Request, res: Response) => {
     const orgId = targetOrganizationId(req);
-    const { user_id, title, provider, category, issue_date, expiry_date, cpd_hours, certificate_url } = req.body;
+    const { user_id, title, provider, category, issue_date, expiry_date, cpd_hours, certificate_url, verified } = req.body;
 
     const holder = await prisma.user.findFirst({
         where: { id: String(user_id || ''), organization_id: orgId },
@@ -83,7 +83,7 @@ export const createCertificate = asyncHandler(async (req: Request, res: Response
             cpd_hours: cpd_hours ? parseFloat(cpd_hours) : null,
             certificate_url,
             status,
-            verified: true
+            verified: verified !== false
         },
         include: { user: { select: { id: true, full_name: true, email: true } } }
     });

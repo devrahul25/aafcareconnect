@@ -1,4 +1,5 @@
 import { prisma } from '../../config/database';
+import { isLearnerRole } from '../auth/authorization.middleware';
 import { coursesRepository } from '../courses/courses.repository';
 import { computeCertificateExpiry } from '../../shared/utils/date';
 
@@ -16,6 +17,16 @@ export const HIGH_RISK_BELOW = 75;
 
 const DAY = 24 * 60 * 60 * 1000;
 const STAFF_ROLES = ['super_admin', 'org_admin', 'manager', 'trainer'];
+
+const groupByUser = <T extends { user_id: string }>(items: T[]): Map<string, T[]> => {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+        const group = groups.get(item.user_id);
+        if (group) group.push(item);
+        else groups.set(item.user_id, [item]);
+    }
+    return groups;
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export type CourseState = 'current' | 'expired' | 'failed' | 'in_progress' | 'not_started';
@@ -159,9 +170,12 @@ export async function loadTraining(scope: TrainingScope) {
             })),
     ];
 
+    const coursesByUser = groupByUser(courses);
+    const certificatesByUser = groupByUser(certificates);
+
     const people = users.map((u) => {
-        const own = courses.filter((c) => c.user_id === u.id);
-        const ownCertificates = certificates.filter((c) => c.user_id === u.id);
+        const own = coursesByUser.get(u.id) ?? [];
+        const ownCertificates = certificatesByUser.get(u.id) ?? [];
         const roles = u.user_roles.map((r) => r.role.name.trim().toLowerCase().replace(/[\s-]+/g, '_'));
         const count = (state: CourseState) => own.filter((c) => c.state === state).length;
         const current = count('current');
@@ -185,7 +199,7 @@ export async function loadTraining(scope: TrainingScope) {
             organization_id: u.organization_id,
             organization_name: u.organization.name,
             role: readableRole(roles.find((r) => STAFF_ROLES.includes(r)) || roles[0] || 'learner'),
-            is_staff: roles.some((r) => STAFF_ROLES.includes(r)),
+            is_staff: roles.some((r) => !isLearnerRole(r)),
             assigned: own.length,
             current,
             expired,

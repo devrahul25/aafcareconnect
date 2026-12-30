@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { lazyPage } from "@/lib/lazyPage";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as HotToaster } from "react-hot-toast";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -13,69 +15,66 @@ import PermissionRoute from "@/components/PermissionRoute";
 // Layout
 import AppLayout from "@/components/layout/AppLayout";
 
-import Dashboard from "@/pages/Dashboard";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import CPDHub from "@/pages/CPDHub";
-import CourseBuilder from "@/pages/CourseBuilder";
-import Administration from "@/pages/Administration";
-import CoursePlayer from "@/pages/CoursePlayer";
-import ProfessionalPassport from "@/pages/ProfessionalPassport";
-import ProPassport from "@/pages/ProPassport";
-import ProPassportMember from "@/pages/ProPassportMember";
-import ComplianceHub from "@/pages/ComplianceHub";
-import VerifyCertificate from "@/pages/VerifyCertificate";
 
-// Super Admin Pages
-import SAOrganisations from "@/pages/superadmin/Organisations";
-import SACreateOrganisation from "@/pages/superadmin/CreateOrganisation";
-import SAOrganisationWorkspace from "@/pages/superadmin/OrganisationWorkspace";
-import SAPlatformUsers from "@/pages/superadmin/PlatformUsers";
-import SACourseLibrary from "@/pages/superadmin/CourseLibrary";
-import SACourseBuilder from "@/pages/superadmin/CourseBuilder/index";
 import { SACourseBuilderErrorBoundary } from "@/components/SACourseBuilderErrorBoundary";
-import SASubscriptions from "@/pages/superadmin/Subscriptions";
-import SAReportsAnalytics from "@/pages/superadmin/ReportsAnalytics";
-import SAAuditLogs from "@/pages/superadmin/AuditLogs";
 
-// Org Admin Pages
-import OALearners from "@/pages/orgadmin/Learners";
-import OACreateLearner from "@/pages/orgadmin/CreateLearner";
-import OAStaff from "@/pages/orgadmin/Staff";
-import OAStaffProfile from "@/pages/orgadmin/StaffProfile";
-import OAReports from "@/pages/orgadmin/Reports";
-import OAOrganisationSettings from "@/pages/orgadmin/OrganisationSettings";
-import OARolesPermissions from "@/pages/orgadmin/RolesPermissions";
-import OACourses from "@/pages/orgadmin/OACourses";
-
-// Managers and trainers
-import Team from "@/pages/Team";
 import ComingSoon, { NotificationsComingSoon } from "@/components/ComingSoon";
 
-// Learner Pages
-import LearnerMyLearning from "./pages/learner/MyLearning";
-import LearnerCertificates from "./pages/learner/Certificates";
-import LearnerCPDRecord from "./pages/learner/CPDRecord";
-import LearnerMyProfile from "./pages/learner/MyProfile";
+const PageLoading = () => (
+  <div role="status" aria-label="Loading" className="fixed inset-0 flex items-center justify-center bg-slate-50">
+    <div className="w-8 h-8 border-[3px] border-slate-200 border-t-blue-600 rounded-full animate-spin" />
+  </div>
+);
 
-// Auth & public pages
-import LandingPage from "@/pages/LandingPage";
-import Login from "@/pages/Login";
-import Register from "@/pages/Register";
-import ForgotPassword from "@/pages/ForgotPassword";
-import ResetPassword from "@/pages/ResetPassword";
+// Each page is its own download, so opening one does not wait for all the others
+const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const CPDHub = lazyPage(() => import("@/pages/CPDHub"));
+const CourseBuilder = lazyPage(() => import("@/pages/CourseBuilder"));
+const Administration = lazyPage(() => import("@/pages/Administration"));
+const CoursePlayer = lazyPage(() => import("@/pages/CoursePlayer"));
+const ProfessionalPassport = lazyPage(() => import("@/pages/ProfessionalPassport"));
+const ProPassport = lazyPage(() => import("@/pages/ProPassport"));
+const ProPassportMember = lazyPage(() => import("@/pages/ProPassportMember"));
+const ComplianceHub = lazyPage(() => import("@/pages/ComplianceHub"));
+const VerifyCertificate = lazyPage(() => import("@/pages/VerifyCertificate"));
+const SAOrganisations = lazyPage(() => import("@/pages/superadmin/Organisations"));
+const SACreateOrganisation = lazyPage(() => import("@/pages/superadmin/CreateOrganisation"));
+const SAOrganisationWorkspace = lazyPage(() => import("@/pages/superadmin/OrganisationWorkspace"));
+const SAPlatformUsers = lazyPage(() => import("@/pages/superadmin/PlatformUsers"));
+const SACourseLibrary = lazyPage(() => import("@/pages/superadmin/CourseLibrary"));
+const SACourseBuilder = lazyPage(() => import("@/pages/superadmin/CourseBuilder/index"));
+const SASubscriptions = lazyPage(() => import("@/pages/superadmin/Subscriptions"));
+const SAReportsAnalytics = lazyPage(() => import("@/pages/superadmin/ReportsAnalytics"));
+const SAAuditLogs = lazyPage(() => import("@/pages/superadmin/AuditLogs"));
+const OALearners = lazyPage(() => import("@/pages/orgadmin/Learners"));
+const OACreateLearner = lazyPage(() => import("@/pages/orgadmin/CreateLearner"));
+const OAStaff = lazyPage(() => import("@/pages/orgadmin/Staff"));
+const OAStaffProfile = lazyPage(() => import("@/pages/orgadmin/StaffProfile"));
+const OAReports = lazyPage(() => import("@/pages/orgadmin/Reports"));
+const OAOrganisationSettings = lazyPage(() => import("@/pages/orgadmin/OrganisationSettings"));
+const OARolesPermissions = lazyPage(() => import("@/pages/orgadmin/RolesPermissions"));
+const OACourses = lazyPage(() => import("@/pages/orgadmin/OACourses"));
+const Team = lazyPage(() => import("@/pages/Team"));
+const LearnerMyLearning = lazyPage(() => import("./pages/learner/MyLearning"));
+const LearnerCertificates = lazyPage(() => import("./pages/learner/Certificates"));
+const LearnerCPDRecord = lazyPage(() => import("./pages/learner/CPDRecord"));
+const LearnerMyProfile = lazyPage(() => import("./pages/learner/MyProfile"));
+const LandingPage = lazyPage(() => import("@/pages/LandingPage"));
+const Login = lazyPage(() => import("@/pages/Login"));
+const Register = lazyPage(() => import("@/pages/Register"));
+const ForgotPassword = lazyPage(() => import("@/pages/ForgotPassword"));
+const ResetPassword = lazyPage(() => import("@/pages/ResetPassword"));
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth } = useAuth();
 
   if (isLoadingAuth) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center bg-slate-50">
-        <div className="w-8 h-8 border-[3px] border-slate-200 border-t-blue-600 rounded-full animate-spin" />
-      </div>
-    );
+    return <PageLoading />;
   }
 
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<Login />} />
@@ -143,6 +142,7 @@ const AuthenticatedApp = () => {
 
       <Route path="*" element={<PageNotFound />} />
     </Routes>
+    </Suspense>
   );
 };
 

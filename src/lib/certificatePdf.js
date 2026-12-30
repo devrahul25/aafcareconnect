@@ -1,6 +1,3 @@
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
-
 const CERT_WIDTH = 1050;
 const CERT_HEIGHT = 742;
 const EXPORT_SCALE = 2.5;
@@ -135,6 +132,7 @@ export async function downloadCertificateFromElement(elementOrId, fileName = "Ce
     throw new Error("Certificate element not found for PDF export");
   }
 
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
   }

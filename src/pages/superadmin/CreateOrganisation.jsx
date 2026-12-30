@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronRight, ArrowLeft, Building2, UserCircle, CreditCard, CheckCircle2 } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiClient } from '@/api/apiClient';
+import { refreshCourseData } from "@/lib/courseAccess";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
 import { Settings, Trash2 } from 'lucide-react';
@@ -89,11 +90,12 @@ export default function CreateOrganisation() {
     queryKey: ['templates'],
     queryFn: () => apiClient.get('/templates').then(res => res.data),
   });
-  const templates = templatesData?.data || [];
+  // A draft has to be published before an organisation can use it
+  const templates = (templatesData?.data || []).filter(t => t.status === 'PUBLISHED');
 
   // Start with the mandatory courses ticked
   useEffect(() => {
-    const mandatoryIds = (templatesData?.data || []).filter(t => t.mandatory).map(t => t.id);
+    const mandatoryIds = (templatesData?.data || []).filter(t => t.mandatory && t.status === 'PUBLISHED').map(t => t.id);
     if (mandatoryIds.length === 0) return;
     setFormData(prev =>
       prev.assigned_template_ids.length === 0 ? { ...prev, assigned_template_ids: mandatoryIds } : prev
@@ -142,17 +144,13 @@ export default function CreateOrganisation() {
         throw new Error(typeof message === 'string' ? message : 'Failed to create organisation');
       });
 
-      // Simulate sequential loading as requested
-      setTimeout(() => setSubmitStatus("Creating Organisation Admin..."), 800);
-      setTimeout(() => setSubmitStatus("Generating Login Credentials..."), 1600);
-      setTimeout(() => setSubmitStatus("Sending Invitation Email..."), 2400);
-      
-      setTimeout(() => {
-        setCreatedData(result.data);
-        setCurrentStep(5); // Success step
-        setIsSubmitting(false);
-      }, 3200);
-      
+      if (result.data.courses_failed) {
+        toast({ title: "Courses not assigned", description: "The organisation was created. Add its courses in its Courses tab.", variant: "destructive" });
+      }
+      refreshCourseData(queryClient);
+      setCreatedData(result.data);
+      setCurrentStep(5); // Success step
+      setIsSubmitting(false);
     } catch (err) {
       alert("Error: " + err.message);
       setIsSubmitting(false);
@@ -408,7 +406,7 @@ export default function CreateOrganisation() {
 
                   <div className="pt-6 border-t">
                     <h4 className="font-semibold text-slate-900 mb-3">Course Access</h4>
-                    <p className="text-sm text-slate-500 mb-4">Select which global course templates this organisation will have access to. Mandatory courses are pre-selected.</p>
+                    <p className="text-sm text-slate-500 mb-4">Select the courses this organisation can use. Only published courses are listed, and mandatory ones are already selected.</p>
                     
                     {isLoadingTemplates ? (
                       <div className="text-sm text-slate-500">Loading templates...</div>
@@ -437,7 +435,7 @@ export default function CreateOrganisation() {
                           </label>
                         ))}
                         {templates.length === 0 && (
-                          <p className="text-sm text-slate-500 italic">No global templates available.</p>
+                          <p className="text-sm text-slate-500 italic">No published courses yet. You can add courses later in the organisation's Courses tab.</p>
                         )}
                       </div>
                     )}

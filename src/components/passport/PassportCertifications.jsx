@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, AlertTriangle, Clock, Shield, Download, Eye, Award, ExternalLink } from "lucide-react";
 import { normalizeCertificate, fmt, daysUntil } from "@/lib/passportData";
-import { jsPDF } from "jspdf";
 
 const STATUS_CFG = {
   valid:         { border: "border-emerald-200", bg: "bg-emerald-50",  badge: "bg-emerald-600 text-white",  text: "text-emerald-700", label: "Valid",         icon: CheckCircle2 },
@@ -30,8 +29,9 @@ export default function PassportCertifications({ certificates = [], userName = "
   const expiring = normalized.filter(c => c.status === "expiring_soon").length;
   const expired = normalized.filter(c => c.status === "expired").length;
 
-  const downloadCertPdf = (cert) => {
+  const downloadCertPdf = async (cert) => {
     try {
+      const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
       doc.setFillColor(15, 23, 42);
       doc.rect(0, 0, 297, 210, "F");

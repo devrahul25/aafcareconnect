@@ -5,45 +5,41 @@ import CountUp from "./CountUp";
 import InfoHint from "./InfoHint";
 import { rise, stagger } from "./motion";
 
+// [card, icon, note]
 const TONES = {
-  blue: "bg-blue-50 text-blue-700",
-  green: "bg-emerald-50 text-emerald-700",
-  amber: "bg-amber-50 text-amber-700",
-  red: "bg-red-50 text-red-700",
-  slate: "bg-slate-100 text-slate-700",
+  navy: ["bg-slate-900 text-white", "bg-white/10 text-gold", "text-slate-300"],
+  blue: ["bg-blue-100 text-slate-900", "bg-white text-blue-700", "text-slate-700"],
+  green: ["bg-[#d8f0e4] text-slate-900", "bg-white text-emerald-700", "text-slate-700"],
+  amber: ["bg-[#fdebc0] text-slate-900", "bg-white text-amber-800", "text-slate-700"],
+  red: ["bg-[#fbdcd9] text-slate-900", "bg-white text-red-700", "text-slate-700"],
+  slate: ["bg-white text-slate-900", "bg-slate-100 text-slate-700", "text-slate-600"],
 };
 
 /** One figure. With `to` the whole card opens the list behind the number. */
 export function StatCard({ label, value, suffix, decimals, note, icon: Icon, tone = "blue", hint, to }) {
+  const [card, icon, muted] = TONES[tone];
   return (
-    <motion.div
-      variants={rise}
-      className={`group relative flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 transition-[box-shadow,transform,border-color] duration-200 ${
-        to ? "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg hover:shadow-slate-900/5" : ""
-      }`}
-    >
+    <motion.div variants={rise} className={`group relative flex min-w-0 flex-col rounded-3xl p-4 transition-transform duration-200 sm:p-6 ${card} ${to ? "hover:-translate-y-1" : ""}`}>
       <div className="flex items-start justify-between gap-2">
-        <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${TONES[tone]}`}>
-          <Icon size={17} />
+        <span className={`flex h-10 w-10 items-center justify-center rounded-full ${icon}`}>
+          <Icon size={18} />
         </span>
-        <InfoHint label={label}>{hint}</InfoHint>
+        <InfoHint label={label} onDark={tone === "navy"}>{hint}</InfoHint>
       </div>
-      <p className="mt-4 font-heading text-3xl font-bold leading-none tracking-tight text-slate-900 tabular-nums">
+      <p className="mt-5 font-display text-4xl leading-none sm:text-5xl">
         <CountUp value={value} suffix={suffix} decimals={decimals} />
       </p>
-      <p className="mt-2 text-sm font-semibold text-slate-700">
+      <p className="mt-3 text-sm font-semibold sm:text-base">
         {to ? (
-          <Link to={to} className="rounded-2xl after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-blue-500">
+          <Link to={to} className="after:absolute after:inset-0 after:rounded-3xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-blue-500 focus-visible:after:ring-offset-2">
             {label}
           </Link>
         ) : (
           label
         )}
       </p>
-      {note && <p className="mt-0.5 text-xs text-slate-500">{note}</p>}
-      {to && (
-        <ArrowUpRight size={16} aria-hidden="true" className="absolute bottom-4 right-4 text-slate-300 transition-[color,transform] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-600" />
-      )}
+      {note && <p className={`mt-0.5 pr-5 text-sm ${muted}`}>{note}</p>}
+      {to && <ArrowUpRight size={18} aria-hidden="true" className={`absolute bottom-5 right-5 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 max-sm:hidden ${muted}`} />}
     </motion.div>
   );
 }

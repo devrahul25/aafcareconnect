@@ -3,9 +3,11 @@ import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { enrolmentsService } from './enrolments.service';
 import { prisma } from '../../config/database';
-import { isSuperAdmin as isSuperAdminUser } from '../auth/super-admin.guard';
+import { isSuperAdmin as isSuperAdminUser, targetOrganizationId } from '../auth/super-admin.guard';
 import { isLearnerOnly } from '../auth/authorization.middleware';
 import { AppError } from '../../shared/errors/AppError';
+import { AuthenticatedRequest } from '../auth/auth.middleware';
+import { authorizationService } from '../auth/authorization.service';
 
 export const listEnrolments = asyncHandler(async (req: Request, res: Response) => {
     const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;
@@ -13,12 +15,11 @@ export const listEnrolments = asyncHandler(async (req: Request, res: Response) =
     const queryFilter: any = { ...req.query };
 
     const isSuperAdmin = isSuperAdminUser(req);
+    // Goes by permission, not by role name, so an organisation's own roles see what they were given
     const hasOrgAdminScope =
         isSuperAdmin ||
-        Boolean((req as any).permissions?.has('admin:manage')) ||
-        req.user?.user_roles?.some((ur: any) =>
-            ['super_admin', 'org_admin', 'manager', 'trainer'].includes(ur.role?.name?.toLowerCase() || '')
-        );
+        (!isLearnerOnly(req) &&
+            (await authorizationService.can(req as unknown as AuthenticatedRequest, 'courses', 'read')));
 
     if (isSuperAdmin) {
         if (requestedOrgId) {
@@ -65,6 +66,15 @@ export const createEnrolment = asyncHandler(async (req: Request, res: Response) 
 
     const enrolment = await enrolmentsService.createEnrolment(targetOrgId, req.body);
     sendResponse(res, 201, enrolment);
+});
+
+export const createEnrolments = asyncHandler(async (req: Request, res: Response) => {
+    const result = await enrolmentsService.createEnrolments(
+        targetOrganizationId(req),
+        req.body.course_id,
+        req.body.user_ids
+    );
+    sendResponse(res, 201, result);
 });
 
 export const updateEnrolment = asyncHandler(async (req: Request, res: Response) => {

@@ -50,6 +50,7 @@ const requireAssignCoursePermission = async (req: Request, res: Response, next: 
 router.get('/', requireReadOwnOrCourses, controller.listEnrolments);
 router.get('/stats', requireReadOwnOrCourses, controller.getStats);
 router.get('/:id', requirePermission('courses', 'read'), controller.getEnrolment);
+router.post('/bulk', requireAssignCoursePermission, validate(validator.bulkEnrolmentSchema), controller.createEnrolments);
 router.post('/', requireAssignCoursePermission, validate(validator.createEnrolmentSchema), controller.createEnrolment);
 router.patch('/:id', requirePermission('courses', 'update'), validate(validator.updateEnrolmentSchema), controller.updateEnrolment);
 router.delete('/:id', requireAssignCoursePermission, controller.deleteEnrolment);

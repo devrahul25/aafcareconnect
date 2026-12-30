@@ -164,8 +164,8 @@ export default function Organisations() {
                           {org.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-600 text-right font-medium">{sub?.max_learners || 0}</td>
-                      <td className="px-4 py-3 text-slate-600 text-right font-medium">{sub?.max_staff || 0}</td>
+                      <td className="px-4 py-3 text-slate-600 text-right font-medium">{org.people?.learners ?? 0}{sub && <span className="text-slate-500"> of {sub.max_learners}</span>}</td>
+                      <td className="px-4 py-3 text-slate-600 text-right font-medium">{org.people?.staff ?? 0}{sub && <span className="text-slate-500"> of {sub.max_staff}</span>}</td>
                       <td className="px-4 py-3 text-slate-600 text-xs">{admin?.email || "No Admin"}</td>
                       <td className="px-4 py-3 text-right relative">
                         <button 

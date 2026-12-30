@@ -219,13 +219,13 @@ export class CoursesRepository {
     });
   }
 
-  async assignTemplate(orgId: string, templateId: string, userId?: string) {
+  async assignTemplate(orgId: string, templateId: string, userId?: string, db: Prisma.TransactionClient = prisma as any) {
     // 1. Fetch the global template (orgId = null)
     const original = await this.findById(null, templateId);
     if (!original || !original.is_template) return null;
 
     // 2. Duplicate it into the specific organization
-    return prisma.course.create({
+    return db.course.create({
       data: {
         organization_id: orgId,
         title: original.title,
@@ -978,37 +978,51 @@ export class CoursesRepository {
         deleted_at: null,
         organization_id: { not: null },
       },
-      include: {
-        sections: {
-          orderBy: { sort_order: 'asc' },
-          include: {
-            videos: { orderBy: { sort_order: 'asc' } },
-            documents: { orderBy: { sort_order: 'asc' } },
-            rich_text_lessons: { orderBy: { sort_order: 'asc' } },
-            quizzes: {
-              orderBy: { sort_order: 'asc' },
-              include: {
-                questions: {
-                  orderBy: { sort_order: 'asc' },
-                  include: { answers: { orderBy: { sort_order: 'asc' } } },
-                },
-              },
-            },
-          },
-        },
-      },
+      select: { id: true, organization_id: true, parent_template_id: true },
     });
 
     let syncedCount = 0;
     for (const child of children) {
-      await this.syncSingleChildCourse(template, child);
-      syncedCount++;
+      if (await this.syncCourseFromParentTemplateIfStale(child)) syncedCount++;
     }
     return syncedCount;
   }
 
+  private syncTimers = new Map<string, NodeJS.Timeout>();
+
+  /**
+   * Copies a template's changes to every organisation shortly after the last edit, so saving in the
+   * course builder does not wait for it. A learner who opens the course first gets the changes then.
+   */
+  scheduleTemplateSync(templateId: string) {
+    clearTimeout(this.syncTimers.get(templateId));
+    this.syncTimers.set(
+      templateId,
+      setTimeout(() => {
+        this.syncTimers.delete(templateId);
+        this.syncTemplateToOrgCourses(templateId).catch((error) =>
+          console.error(`Failed to copy changes of course ${templateId} to organisations`, error),
+        );
+      }, 1000),
+    );
+  }
+
+  private syncing = new Map<string, Promise<boolean>>();
+
+  /** Two updates of the same course at once would each add the new lessons, so the second waits. */
   async syncCourseFromParentTemplateIfStale(childCourse: any): Promise<boolean> {
     if (!childCourse?.parent_template_id || !childCourse?.organization_id) return false;
+    const running = this.syncing.get(childCourse.id);
+    if (running) {
+      await running.catch(() => false);
+      return this.syncCourseFromParentTemplateIfStale({ ...childCourse, sections: undefined }).then(() => true);
+    }
+    const work = this.syncFromParentTemplate(childCourse).finally(() => this.syncing.delete(childCourse.id));
+    this.syncing.set(childCourse.id, work);
+    return work;
+  }
+
+  private async syncFromParentTemplate(childCourse: any): Promise<boolean> {
     const template = await this.findById(null, childCourse.parent_template_id);
     if (!template || !template.is_template || template.deleted_at) return false;
 
@@ -1125,6 +1139,8 @@ export class CoursesRepository {
       if (fullChild) {
         const didSync = await this.syncCourseFromParentTemplateIfStale(fullChild);
         if (didSync) synced++;
+        // Already the same: note that it was checked, so the next page view does not check it all again
+        else await prisma.course.update({ where: { id: childId }, data: { updated_at: new Date() } });
       }
     }
     return synced;

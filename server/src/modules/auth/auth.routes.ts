@@ -31,7 +31,8 @@ const forgotPasswordLimiter = rateLimit({
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 15, // 15 login attempts per IP
+  max: 15, // 15 failed login attempts per IP
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, error: 'Too many login attempts. Please try again later.' },
@@ -39,7 +40,7 @@ const loginLimiter = rateLimit({
 
 const refreshLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 50, // Higher limit for refresh
+  max: 600, // Everyone in one office shares an IP, and each open tab refreshes a few times an hour
   message: { success: false, error: 'Too many refresh attempts.' },
 });
 

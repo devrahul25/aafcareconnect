@@ -30,6 +30,10 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/api/apiClient";
+import { toast } from "@/components/ui/use-toast";
+import { errorText } from "@/lib/errorText";
 import {
   loadMemberPassport,
   calculateMemberMetrics,
@@ -121,7 +125,14 @@ function ModalWrapper({ title, subtitle, onClose, children, footer, wide }) {
 
 export default function ProPassportMember() {
   const { memberId } = useParams();
-  const { user, organisationId, organisation } = useAuth() || {};
+  const { user, organisationId } = useAuth() || {};
+  // The same request as the menu's, so it is already loaded
+  const { data: organisation } = useQuery({
+    queryKey: ["organization", user?.organization_id],
+    queryFn: () => apiClient.get(`/organizations/${user.organization_id}`).then(res => res.data),
+    enabled: !!user?.organization_id && user.role !== "super_admin",
+    select: res => res.data,
+  });
 
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -142,6 +153,17 @@ export default function ProPassportMember() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  /** Runs a change from a pop-up. The pop-up closes either way, with the reason when it failed. */
+  const save = async change => {
+    try {
+      await change();
+    } catch (err) {
+      toast({ title: "Not saved", description: errorText(err, err?.response ? undefined : err?.message), variant: "destructive" });
+    }
+    setActiveModal(null);
+    loadData();
+  };
 
   const member = data?.member;
   const metrics = useMemo(() => {
@@ -291,7 +313,7 @@ export default function ProPassportMember() {
                 {member.role_label || "Member"}
               </p>
               <p className="text-slate-400 text-xs mb-3 font-medium">
-                {organisation?.name || "AAF CareConnect Fostering Agency"}
+                {organisation?.name || "AAF CareConnect"}
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5 mb-3">
@@ -313,7 +335,7 @@ export default function ProPassportMember() {
                   <Phone size={12} className="text-emerald-400" /> {member.phone || "—"}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MapPin size={12} className="text-amber-400" /> {member.team_location || "London & Croydon"}
+                  <MapPin size={12} className="text-amber-400" /> {member.team_location || "—"}
                 </span>
               </div>
             </div>
@@ -563,7 +585,7 @@ export default function ProPassportMember() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          {status !== "completed" && (
+                          {status !== "completed" && !a.from_course && (
                             <button
                               onClick={async () => {
                                 await markTrainingComplete(organisationId, a, actorName);
@@ -742,33 +764,27 @@ export default function ProPassportMember() {
         <AssignTrainingModal
           initial={activeModal.payload}
           onClose={() => setActiveModal(null)}
-          onSubmit={async req => {
+          onSubmit={req => save(async () => {
             await assignTraining(organisationId, member.id, [req], actorName);
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
 
       {activeModal?.type === "cert" && (
         <AddCertificateModal
           onClose={() => setActiveModal(null)}
-          onSubmit={async cert => {
+          onSubmit={cert => save(async () => {
             await addCertificate(organisationId, member.id, cert, actorName);
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
 
       {activeModal?.type === "cpd" && (
         <AddCPDModal
           onClose={() => setActiveModal(null)}
-          onSubmit={async rec => {
+          onSubmit={rec => save(async () => {
             await addCPDRecord(organisationId, member.id, rec, actorName);
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
 
@@ -776,11 +792,9 @@ export default function ProPassportMember() {
         <EditProfileModal
           member={member}
           onClose={() => setActiveModal(null)}
-          onSubmit={async updates => {
+          onSubmit={updates => save(async () => {
             await updateMember(organisationId, member, updates, actorName);
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
 
@@ -788,11 +802,9 @@ export default function ProPassportMember() {
         <StatusConfirmModal
           status={activeModal.payload}
           onClose={() => setActiveModal(null)}
-          onConfirm={async () => {
+          onConfirm={() => save(async () => {
             await updateMemberStatus(organisationId, member, activeModal.payload, actorName);
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
 
@@ -803,11 +815,9 @@ export default function ProPassportMember() {
           defaultValue={activeModal.payload || ""}
           confirmLabel="Send Reminder"
           onClose={() => setActiveModal(null)}
-          onConfirm={async val => {
+          onConfirm={val => save(async () => {
             await sendTrainingReminder(organisationId, member, val, actorName);
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
 
@@ -818,16 +828,14 @@ export default function ProPassportMember() {
           placeholder="Write confidential note…"
           confirmLabel="Save Note"
           onClose={() => setActiveModal(null)}
-          onConfirm={async val => {
+          onConfirm={val => save(async () => {
             await logAuditEvent(organisationId, {
               memberId: member.id,
               event: `Note on ${activeModal.payload}: ${val}`,
               eventType: "note",
               actor: actorName,
             });
-            setActiveModal(null);
-            loadData();
-          }}
+          })}
         />
       )}
     </div>

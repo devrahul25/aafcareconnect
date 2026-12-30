@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { UsersController } from './users.controller';
 import { requireAuth, AuthenticatedRequest } from '../auth/auth.middleware';
-import { requirePermission } from '../auth/authorization.middleware';
+import { isLearnerOnly, requirePermission } from '../auth/authorization.middleware';
 import { authorizationService } from '../auth/authorization.service';
 import { guardInvitedEmail, guardRoleAssignment, guardTargetUser } from '../auth/super-admin.guard';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
@@ -17,7 +17,9 @@ const requireUsersListPermission = async (req: Request, res: Response, next: Nex
     const authReq = req as unknown as AuthenticatedRequest;
     const canReadUsers = await authorizationService.can(authReq, 'users', 'read');
     const canReadLearners = req.query.role === 'learner' && await authorizationService.can(authReq, 'learners', 'read');
-    if (canReadUsers || canReadLearners) {
+    // Pro Passport and the Compliance Hub list everyone for staff who look after compliance
+    const canReadCompliance = !isLearnerOnly(req) && await authorizationService.can(authReq, 'compliance', 'read');
+    if (canReadUsers || canReadLearners || canReadCompliance) {
         return next();
     }
     return res.status(403).json({

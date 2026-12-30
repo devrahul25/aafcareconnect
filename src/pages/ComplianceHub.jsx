@@ -23,7 +23,6 @@ import { apiClient } from "@/api/apiClient";
 import { complianceApi } from "@/api/complianceApi";
 import { useAuth } from "@/lib/AuthContext";
 import { toast } from "@/components/ui/use-toast";
-import { jsPDF } from "jspdf";
 import InfoHint from "@/components/dashboard/InfoHint";
 import { HINTS, formatPercent, scoreText } from "@/lib/training";
 
@@ -120,8 +119,9 @@ export default function ComplianceHub() {
   }, [loadRealTimeData]);
 
   // Handle PDF report generation
-  const handleGenerateReport = () => {
+  const handleGenerateReport = async () => {
     try {
+      const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ unit: "mm", format: "a4" });
       const currentScore = kpis.agencyScore;
       const staffTotal = staffRows.length;

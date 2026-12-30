@@ -56,7 +56,7 @@ export default function LearnerDashboard({ name }) {
       />
 
       <StatGrid>
-        <StatCard label="Courses to do" value={todo.length} note={`${plural(total, "course")} assigned`} icon={BookOpen} to="/learner/learning" hint="Courses you have not finished yet, including any that need renewing." />
+        <StatCard label="Courses to do" value={todo.length} note={`${plural(total, "course")} assigned`} icon={BookOpen} tone="navy" to="/learner/learning" hint="Courses you have not finished yet, including any that need renewing." />
         <StatCard label="Completed" value={d.states.current} note="With an in-date certificate" icon={CheckCircle2} tone="green" to="/learner/learning" hint="Courses you have finished. If a certificate expires, the course moves back to your to-do list." />
         <StatCard label="CPD hours" value={d.cpd_hours} decimals={1} note="All time" icon={Clock} to="/learner/cpd" hint="CPD means continuing professional development. These are the learning hours you have earned from your certificates and completed courses." />
         <StatCard label="Certificates" value={d.certificates.total} note={d.certificates.expiring ? `${d.certificates.expiring} running out soon` : `${d.certificates.expired} expired`} icon={Award} tone={d.certificates.expired ? "red" : d.certificates.expiring ? "amber" : "slate"} to="/learner/certificates" hint="Every certificate you have earned. Open one to view or download it." />

@@ -7,6 +7,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { toast } from "@/components/ui/use-toast";
+import { ConfirmDialog } from "@/components/ui/Modal";
 import { useAuth } from "@/lib/AuthContext";
 
 const RISK_CFG = {
@@ -33,6 +34,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
   const [isAssigning, setIsAssigning] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [assignError, setAssignError] = useState("");
+  const [removing, setRemoving] = useState(null);
 
   const { data: certs = [], isSuccess: certsLoaded } = useQuery({
     queryKey: ['cpd-certificates', user?.id, orgId || 'current'],
@@ -113,6 +115,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
     },
     onSuccess: () => {
       toast({ title: "Course Unassigned", description: "Course removed from learner." });
+      setRemoving(null);
       refetchEnrolments();
       queryClient.invalidateQueries({ queryKey: ['courses'] });
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
@@ -337,14 +340,11 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm(`Unassign "${enrolment.course?.title || 'this course'}" from ${user.name}?`)) {
-                          unassignCourseMutation.mutate(enrolment.id);
-                        }
-                      }}
+                      onClick={() => setRemoving(enrolment)}
                       disabled={unassignCourseMutation.isPending}
                       className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0 disabled:opacity-50"
                       title="Unassign Course"
+                      aria-label={`Unassign ${enrolment.course?.title || "this course"}`}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -417,6 +417,18 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
             </div>
           )}
         </div>
+
+        {removing && (
+          <ConfirmDialog
+            title={`Unassign "${removing.course?.title || "this course"}"?`}
+            confirmLabel="Unassign course"
+            busy={unassignCourseMutation.isPending}
+            onClose={() => setRemoving(null)}
+            onConfirm={() => unassignCourseMutation.mutate(removing.id)}
+          >
+            <p>{removing.status === "ENROLLED" ? "It has not been started, so nothing will be lost." : "Their progress and result in this course will be deleted and cannot be brought back."}</p>
+          </ConfirmDialog>
+        )}
 
         {/* Actions footer */}
         <div className="border-t border-slate-100 p-4 space-y-2 flex-shrink-0">

@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { apiClient } from "@/api/apiClient";
-import { jsPDF } from "jspdf";
 
 // ─── Professional Level System ────────────────────────────────────────────────
 export const LEVEL_SYSTEM = [
@@ -166,10 +165,15 @@ export function getAssignmentStatus(assignment) {
 
 function findMatchingCertificate(assignment, certificates = []) {
   const reqTitle = (assignment.course_title || "").toLowerCase().trim();
-  return certificates.find(c => {
+  if (!reqTitle) return undefined;
+  const matches = certificates.filter(c => {
     const certTitle = (c.title || "").toLowerCase().trim();
-    return certTitle.includes(reqTitle) || reqTitle.includes(certTitle);
+    return certTitle && (certTitle.includes(reqTitle) || reqTitle.includes(certTitle));
   });
+  // The same title comes first, then the certificate that lasts longest (no expiry lasts for ever)
+  const lasts = c => (c.expiry_date ? new Date(c.expiry_date).getTime() : Infinity);
+  const exact = c => ((c.title || "").toLowerCase().trim() === reqTitle ? 1 : 0);
+  return matches.sort((a, b) => exact(b) - exact(a) || (lasts(b) > lasts(a) ? 1 : lasts(b) < lasts(a) ? -1 : 0))[0];
 }
 
 export function computeRequirements(assignments = [], certificates = []) {
@@ -310,6 +314,25 @@ function setStorage(key, value) {
   }
 }
 
+/** The server's account status next to the passport's own words for it. */
+const MEMBER_STATUS = { ACTIVE: "active", PENDING_APPROVAL: "invited", SUSPENDED: "suspended", INACTIVE: "archived" };
+
+/** When a completed course runs out, worked out as the server does. Null when it never does. */
+function courseExpiry(enrolment) {
+  const months = enrolment.course?.expiry_months;
+  if (enrolment.status !== "COMPLETED" || !months || enrolment.course.certificate_enabled === false) return null;
+  const date = new Date(enrolment.completed_date || enrolment.updated_at);
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + months);
+  // 31 August plus six months is the end of February, not early March
+  date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+  return date.toISOString();
+}
+
+/** People with an account have a UUID; members added by hand in the passport have "mbr-…". */
+const hasAccount = memberId => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(memberId || "");
+
 // ─── Data Access & Persistence Layer ──────────────────────────────────────────
 export async function loadProPassportDirectory(organisationId) {
   if (!organisationId) return { members: [], assignments: [], certs: [], cpd: [] };
@@ -320,9 +343,7 @@ export async function loadProPassportDirectory(organisationId) {
 
   try {
     const [usersRes, enrolmentsRes, certsRes] = await Promise.allSettled([
-      apiClient.get("/workforce-members", { params: { organisation_id: organisationId } }).catch(() =>
-        apiClient.get("/users")
-      ),
+      apiClient.get("/workforce-members", { params: { organisation_id: organisationId, limit: 1000 } }),
       apiClient.get("/course-enrolments", { params: { organisation_id: organisationId } }),
       apiClient.get("/cpd-certificates", { params: { organisation_id: organisationId } }),
     ]);
@@ -369,9 +390,9 @@ export async function loadProPassportDirectory(organisationId) {
       role_label: role.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase()),
       member_type: u.member_type || "foster_carer",
       employee_id: u.employee_id || `EMP-${(u.id || "").slice(0, 5).toUpperCase()}`,
-      ssw_name: u.ssw_name || "Supervising Team",
-      team_location: u.team_location || u.location || "London & Croydon",
-      account_status: u.status?.toLowerCase() === "inactive" ? "suspended" : (u.account_status || "active"),
+      ssw_name: u.ssw_name || "—",
+      team_location: u.team_location || u.location || "—",
+      account_status: MEMBER_STATUS[u.status] || "active",
       start_date: u.created_at || u.startDate || new Date().toISOString().slice(0, 10),
       last_activity_date: u.last_login_at || u.updated_at || u.created_at,
     };
@@ -380,7 +401,8 @@ export async function loadProPassportDirectory(organisationId) {
   // Combine members avoiding duplicates by ID or email
   const memberMap = new Map();
   mappedApiMembers.forEach(m => memberMap.set(m.id, m));
-  storedMembers.forEach(m => memberMap.set(m.id, { ...(memberMap.get(m.id) || {}), ...m }));
+  // The server's own record of a person wins over a copy kept in this browser
+  storedMembers.forEach(m => memberMap.set(m.id, { ...m, ...(memberMap.get(m.id) || {}) }));
 
   const allMembers = Array.from(memberMap.values());
 
@@ -392,11 +414,12 @@ export async function loadProPassportDirectory(organisationId) {
     category: e.course?.category || "Practice Skills",
     mandatory: true,
     progress_status: e.status === "COMPLETED" ? "completed" : "in_progress",
-    assigned_date: e.enrolled_at || e.created_at || new Date().toISOString().slice(0, 10),
-    completed_date: e.completed_at || (e.status === "COMPLETED" ? e.updated_at : null),
-    expiry_date: e.expiry_date || null,
+    assigned_date: e.enrolled_date || e.created_at,
+    completed_date: e.status === "COMPLETED" ? e.completed_date || e.updated_at : null,
+    expiry_date: courseExpiry(e),
+    from_course: true,
     result: e.status === "COMPLETED" ? "Pass" : null,
-    renewal_months: 24,
+    renewal_months: e.course?.expiry_months || 24,
   }));
 
   const allAssignments = [...mappedEnrolments, ...storedAssignments];
@@ -413,7 +436,7 @@ export async function loadProPassportDirectory(organisationId) {
     level: c.level || "Level 2",
     cpd_hours: Number(c.cpd_hours) || 0,
     source: c.source || "aaf",
-    verification_status: c.verification_status || (c.status === "EXPIRED" ? "expired" : "verified"),
+    verification_status: c.verification_status || (c.status === "EXPIRED" ? "expired" : c.verified === false ? "pending" : "verified"),
     file_uri: c.certificate_url || c.file_uri,
   }));
 
@@ -505,7 +528,7 @@ export async function createMember(organisationId, formData, actor) {
     employee_id: formData.employee_id || `EMP-${memberId.slice(-4)}`,
     approval_date: formData.approval_date || "",
     ssw_name: formData.ssw_name || "",
-    team_location: formData.team_location || "London & Croydon",
+    team_location: formData.team_location || "—",
     training_profile: formData.training_profile || "foster_carer_core",
     account_status: formData.account_status || "invited",
     start_date: formData.start_date || new Date().toISOString().slice(0, 10),
@@ -580,6 +603,10 @@ export async function updateMember(organisationId, member, updates, actor) {
 }
 
 export async function updateMemberStatus(organisationId, member, newStatus, actor) {
+  if (hasAccount(member.id)) {
+    const status = Object.keys(MEMBER_STATUS).find(key => MEMBER_STATUS[key] === newStatus);
+    await apiClient.patch(`/users/${member.id}/status`, { status });
+  }
   const members = getStorage(`${organisationId}_members`, []);
   const idx = members.findIndex(m => m.id === member.id);
   if (idx !== -1) {
@@ -653,6 +680,28 @@ export async function markTrainingComplete(organisationId, assignment, actor) {
 }
 
 export async function addCertificate(organisationId, memberId, certData, actor) {
+  if (hasAccount(memberId)) {
+    await apiClient.post("/cpd-certificates", {
+      user_id: memberId,
+      title: certData.title,
+      provider: certData.provider || "External Provider",
+      category: certData.category || "Safeguarding",
+      issue_date: certData.issue_date,
+      expiry_date: certData.expiry_date || null,
+      cpd_hours: Number(certData.cpd_hours) || 0,
+      certificate_url: certData.file_uri || null,
+      verified: certData.verification_status === "verified",
+    });
+    await logAuditEvent(organisationId, {
+      memberId,
+      event: `Certificate added: ${certData.title}`,
+      eventType: "certificate_added",
+      actor,
+      related: certData.title,
+    });
+    return;
+  }
+
   const certs = getStorage(`${organisationId}_certs`, []);
   const newCert = {
     id: `cert-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
@@ -711,6 +760,11 @@ export async function addCPDRecord(organisationId, memberId, cpdData, actor) {
 }
 
 export async function sendTrainingReminder(organisationId, member, itemTitle, actor) {
+  if (!hasAccount(member.id)) throw new Error("This member has no account on the platform yet, so no reminder can be sent.");
+  await apiClient.post("/compliance/remind", {
+    userId: member.id,
+    message: `A reminder about your training: ${itemTitle}. Please sign in to complete or renew it.`,
+  });
   await logAuditEvent(organisationId, {
     memberId: member.id,
     event: `Reminder sent: ${itemTitle}`,
@@ -791,7 +845,7 @@ export function validateCsvRows(parsedRows, existingEmails = new Set()) {
       phone: row.mobile || row.phone || "",
       role_label: role,
       start_date: /^\d{4}-\d{2}-\d{2}$/.test(row.startdate || row.start_date) ? (row.startdate || row.start_date) : "",
-      team_location: row.teamlocation || row.team || row.location || "London & Croydon",
+      team_location: row.teamlocation || row.team || row.location || "",
       member_type: role === "Foster Carer" ? "foster_carer" : role === "Learner" ? "learner" : "staff",
       training_profile: role === "Foster Carer" ? "foster_carer_core" : role === "Learner" ? "learner_basic" : "staff_core",
     };
@@ -815,8 +869,9 @@ export function validateCsvRows(parsedRows, existingEmails = new Set()) {
 }
 
 // ─── PDF Passport Exporter ────────────────────────────────────────────────────
-export function downloadPassportPdf(profile) {
+export async function downloadPassportPdf(profile) {
   try {
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({ unit: "mm", format: "a4" });
 
     // Outer Navy Frame

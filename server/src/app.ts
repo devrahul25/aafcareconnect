@@ -44,7 +44,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Rate Limiting
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500, // Limit each IP to 500 requests per window
+  max: 6000, // Per IP address, and a whole office usually shares one. Sign-in has its own, lower limits.
   skip: (req) => req.path.startsWith('/v1/storage/media/') || req.path.startsWith('/v1/storage/local/'),
   message: { success: false, error: { type: 'RATE_LIMIT', message: 'Too many requests' } },
 });

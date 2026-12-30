@@ -28,7 +28,7 @@ export default function TopBar({ user, actions, onStartTour, menuOpen, menuButto
   const organization = isSuperAdmin ? null : orgResponse?.data;
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-3 sm:px-6 flex-shrink-0 sticky top-0 z-20">
+    <header className="h-14 bg-slate-50 flex items-center justify-between px-3 sm:px-6 flex-shrink-0 sticky top-0 z-20">
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <button
           ref={menuButtonRef}
@@ -40,6 +40,7 @@ export default function TopBar({ user, actions, onStartTour, menuOpen, menuButto
         >
           <Menu size={20} /> Menu
         </button>
+        <p className="hidden truncate text-sm font-semibold text-slate-600 md:block">{isSuperAdmin ? "AAF CareConnect platform" : organization?.name}</p>
       </div>
       <div className="flex items-center gap-2">
         {actions}
@@ -56,7 +57,7 @@ export default function TopBar({ user, actions, onStartTour, menuOpen, menuButto
               onClick={() => setUserMenuOpen((prev) => !prev)}
               aria-expanded={userMenuOpen}
               aria-haspopup="menu"
-              className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50 transition-colors cursor-pointer"
+              className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-white transition-colors cursor-pointer"
             >
               <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shadow-sm border border-slate-200 overflow-hidden ${
                 isSuperAdmin ? 'bg-slate-900 text-white' : 'bg-white text-blue-600'
@@ -69,7 +70,7 @@ export default function TopBar({ user, actions, onStartTour, menuOpen, menuButto
               </div>
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-semibold text-slate-800 leading-tight">{user.full_name || "User"}</p>
-                <p className="text-[10px] text-slate-400 capitalize leading-tight">{user.role?.replace(/_/g, ' ') || "Admin"}</p>
+                <p className="text-[11px] text-slate-500 capitalize leading-tight">{user.role?.replace(/_/g, ' ') || "Admin"}</p>
               </div>
               <ChevronDown
                 size={13}

@@ -1,4 +1,3 @@
-import React, { useState, useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
 import { Building2, Users, BookOpen, CheckCircle2, Award, PieChart, CreditCard, Settings, ChevronLeft } from "lucide-react";
@@ -9,7 +8,7 @@ import OrgCourses from "../orgadmin/OACourses";
 import OrgSettings from "../orgadmin/OrganisationSettings";
 import TrainingReports from "@/components/dashboard/TrainingReports";
 import { formatDate } from "@/lib/training";
-import { apiClient } from "@/api/apiClient";
+import { useDashboard } from "@/lib/useDashboard";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: Building2 },
@@ -51,32 +50,12 @@ export default function OrganisationWorkspace() {
   const [params, setParams] = useSearchParams();
   const activeTab = TABS.some((t) => t.id === params.get("tab")) ? params.get("tab") : "overview";
   const setActiveTab = (tab) => setParams({ tab }, { replace: true });
-  const [metrics, setMetrics] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchOrgMetrics = async () => {
-      try {
-        setLoading(true);
-        const res = await apiClient.get(`/dashboard/organization/${orgId}`);
-        setMetrics(res.data.data);
-      } catch (err) {
-        console.error("Failed to fetch organization metrics:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchOrgMetrics();
-  }, [orgId]);
+  const { data: metrics, isPending: loading } = useDashboard(`organization/${orgId}`);
 
   const orgName = metrics?.organization?.name || (loading ? "Loading organisation..." : "Organisation could not be loaded");
   const subscriptionStatus = metrics?.organization?.subscriptions?.[0]?.status || "UNKNOWN";
 
   const renderTabContent = () => {
-    if (loading) {
-      return <div className="p-12 text-center text-slate-500">Loading organization data...</div>;
-    }
-
     switch(activeTab) {
       case "overview":
         return <TrainingReports key={orgId} source={`organization/${orgId}`} embedded only="overview" />;
@@ -87,7 +66,7 @@ export default function OrganisationWorkspace() {
       case "reports":
         return <TrainingReports key={orgId} source={`organization/${orgId}`} embedded />;
       case "subscription":
-        return <SubscriptionDetails subscription={metrics?.organization?.subscriptions?.[0]} metrics={metrics} />;
+        return !metrics ? <div className="p-12 text-center text-slate-500">{loading ? "Loading subscription..." : "The subscription could not be loaded."}</div> : <SubscriptionDetails subscription={metrics?.organization?.subscriptions?.[0]} metrics={metrics} />;
       case "staff":
         return <OrgStaff orgId={orgId} />;
       case "learners":
@@ -112,13 +91,13 @@ export default function OrganisationWorkspace() {
           subtitle="Everything about this organisation in one place"
           actions={
             <div className="flex items-center gap-2">
-              <span className={`px-2.5 py-1 text-xs font-bold border rounded-md uppercase tracking-wider ${
+              {metrics && <span className={`px-2.5 py-1 text-xs font-bold border rounded-md uppercase tracking-wider ${
                 subscriptionStatus === 'ACTIVE' 
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
                   : 'bg-red-50 text-red-700 border-red-200'
               }`}>
                 {subscriptionStatus}
-              </span>
+              </span>}
             </div>
           }
         />
@@ -128,6 +107,8 @@ export default function OrganisationWorkspace() {
         {TABS.map(tab => (
           <button
             key={tab.id}
+            // On phones the open tab can be outside the visible part of the row
+            ref={activeTab === tab.id ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 transition-colors whitespace-nowrap ${
               activeTab === tab.id 

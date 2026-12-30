@@ -2,8 +2,8 @@
 
 export const COURSE_STATES = {
   current: { label: "Completed and in date", short: "In date", color: "#059669", badge: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  in_progress: { label: "In progress", short: "In progress", color: "#2563eb", badge: "bg-blue-50 text-blue-800 border-blue-200" },
-  not_started: { label: "Not started", short: "Not started", color: "#94a3b8", badge: "bg-slate-100 text-slate-700 border-slate-200" },
+  in_progress: { label: "In progress", short: "In progress", color: "#1b63b5", badge: "bg-blue-50 text-blue-800 border-blue-200" },
+  not_started: { label: "Not started", short: "Not started", color: "#8297a8", badge: "bg-slate-100 text-slate-700 border-slate-200" },
   failed: { label: "Quiz not passed yet", short: "Quiz not passed", color: "#d97706", badge: "bg-amber-50 text-amber-900 border-amber-200" },
   expired: { label: "Certificate expired", short: "Expired", color: "#dc2626", badge: "bg-red-50 text-red-800 border-red-200" },
 };

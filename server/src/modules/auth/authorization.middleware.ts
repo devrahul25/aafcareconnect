@@ -62,12 +62,14 @@ export const requireOwnOrganization = (param: string, aliases: string[] = []) =>
 
 const LEARNER_ROLES = new Set(['learner', 'foster_carer', 'carer', 'user']);
 
+/** True for a learner's role. Every other role, including an organisation's own, counts as staff. */
+export const isLearnerRole = (name?: string | null): boolean =>
+  LEARNER_ROLES.has(String(name || 'user').trim().toLowerCase().replace(/[\s-]+/g, '_'));
+
 /** True when the user holds no role beyond a learner's. Users without any role count as learners. */
 export const isLearnerOnly = (req: Request): boolean => {
   const roles: any[] = (req as any).user?.user_roles || [];
-  return roles.every((ur) =>
-    LEARNER_ROLES.has(String(ur?.role?.name || 'user').trim().toLowerCase().replace(/[\s-]+/g, '_'))
-  );
+  return roles.every((ur) => isLearnerRole(ur?.role?.name));
 };
 
 /** Refuse learners. MUST be registered after `requireAuth`. */

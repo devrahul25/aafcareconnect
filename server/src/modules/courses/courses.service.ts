@@ -30,6 +30,16 @@ export class CoursesService {
   async deleteCourse(organizationId: string | null, id: string) {
     // Ensure course exists
     await this.getCourseById(organizationId, id);
+    if (organizationId === null) {
+      const people = await prisma.courseEnrolment.count({ where: { course: { parent_template_id: id } } });
+      if (people > 0) {
+        throw new AppError(
+          `This course has training records for ${people} ${people === 1 ? 'person' : 'people'}, and deleting it would delete them too. Archive it instead.`,
+          409,
+          'COURSE_HAS_RECORDS',
+        );
+      }
+    }
     // Note: Due to cascading deletes configured in Prisma, deleting a course
     // will delete all sections, videos, docs, quizzes etc automatically.
     return coursesRepository.delete(organizationId, id);
@@ -38,10 +48,6 @@ export class CoursesService {
   async duplicateCourse(organizationId: string | null, id: string, userId?: string) {
     await this.getCourseById(organizationId, id);
     return coursesRepository.duplicate(organizationId, id, userId);
-  }
-
-  async assignTemplateToOrganization(orgId: string, templateId: string, userId?: string) {
-    return coursesRepository.assignTemplate(orgId, templateId, userId);
   }
 
   // --- Section & Content Management ---
@@ -228,7 +234,7 @@ export class CoursesService {
 
   private async syncIfTemplate(organizationId: string | null, courseId?: string) {
     if (organizationId !== null || !courseId) return;
-    await coursesRepository.syncTemplateToOrgCourses(courseId);
+    coursesRepository.scheduleTemplateSync(courseId);
   }
 
   private async verifySectionExists(organizationId: string | null, courseId: string, sectionId: string) {

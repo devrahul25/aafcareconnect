@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Building2, Mail, Phone } from 'lucide-react';
 import { apiClient } from "@/api/apiClient";
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { refreshCourseData, useCourseAccess } from "@/lib/courseAccess";
+import { errorText } from "@/lib/errorText";
 
 export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) {
   const [formData, setFormData] = useState({
@@ -10,39 +12,31 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
     admin_user_id: '',
     admin_email: '',
     phone: '',
-    status: 'ACTIVE',
-    assigned_template_ids: []
+    status: 'ACTIVE'
   });
+  // The courses ticked by hand, or null while they are as the server has them
+  const [courseIds, setCourseIds] = useState(null);
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Fetch course templates
-  const { data: templatesData, isLoading: isLoadingTemplates } = useQuery({
-    queryKey: ['templates'],
-    queryFn: () => apiClient.get('/templates').then(res => res.data),
-    enabled: isOpen
-  });
-  const templates = templatesData?.data || [];
+  const { data: courses = [], isLoading: isLoadingCourses, isError: coursesFailed } = useCourseAccess(org?.id, isOpen);
+  const checkedIds = courseIds ?? courses.filter(c => c.assigned).map(c => c.id);
 
   useEffect(() => {
     if (org) {
-      // Map existing courses back to template IDs (exclude archived if we don't want them checked by default)
-      // We check for ACTIVE/PUBLISHED status so we don't re-check archived templates.
-      const assignedIds = (org.courses || [])
-        .filter(c => c.parent_template_id && c.status !== 'ARCHIVED')
-        .map(c => c.parent_template_id);
-
+      setCourseIds(null);
+      setError(null);
       setFormData({
         name: org.name || '',
         email: org.email || '',
         admin_user_id: org.users?.[0]?.id || '',
         admin_email: org.users?.[0]?.email || '',
         phone: org.phone || '',
-        status: org.status || 'ACTIVE',
-        assigned_template_ids: assignedIds
+        status: org.status || 'ACTIVE'
       });
     }
-  }, [org]);
+  }, [org, isOpen]);
 
   if (!isOpen || !org) return null;
 
@@ -57,16 +51,20 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
     setError(null);
 
     try {
-      const { data } = await apiClient.put(`/organizations/${org.id}`, formData);
+      const { data } = await apiClient.put(`/organizations/${org.id}`, {
+        ...formData,
+        // Left out unless changed, so saving a phone number never touches the courses
+        ...(courseIds ? { assigned_template_ids: courseIds } : {})
+      });
       if (data.success) {
         onSave(data.data);
+        if (courseIds) refreshCourseData(queryClient);
         onClose();
       } else {
         setError(data.error || 'Failed to update organisation');
       }
     } catch (err) {
-      const message = err.response?.data?.error;
-      setError(typeof message === 'string' ? message : 'An error occurred while updating.');
+      setError(errorText(err, 'An error occurred while updating.'));
       console.error(err);
     } finally {
       setLoading(false);
@@ -175,35 +173,29 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
 
             <div className="pt-4 border-t border-slate-100 mt-6">
               <label className="block text-sm font-medium text-slate-700 mb-2">Course Access</label>
-              <p className="text-xs text-slate-500 mb-3">Select which global course templates this organisation will have access to. Unchecking a previously assigned course will archive it for the organisation.</p>
+              <p className="text-xs text-slate-500 mb-3">Tick the courses this organisation can use. Unticking one takes it away from its people, but keeps their progress in case you add it again.</p>
               
-              {isLoadingTemplates ? (
-                <div className="text-sm text-slate-500 py-2">Loading templates...</div>
+              {isLoadingCourses ? (
+                <div className="text-sm text-slate-500 py-2">Loading courses...</div>
               ) : (
                 <div className="grid grid-cols-1 gap-2 max-h-[220px] overflow-y-auto pr-2 border border-slate-100 rounded-lg p-2 bg-slate-50/50">
-                  {templates.map(template => (
-                    <label key={template.id} className="flex items-start gap-3 p-2 rounded-md hover:bg-white bg-white/60 border border-slate-100 cursor-pointer transition-colors">
+                  {courses.map(course => (
+                    <label key={course.id} className="flex items-start gap-3 p-2 rounded-md hover:bg-white bg-white/60 border border-slate-100 cursor-pointer transition-colors">
                       <input 
                         type="checkbox" 
                         className="mt-1 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                        checked={formData.assigned_template_ids.includes(template.id)}
+                        checked={checkedIds.includes(course.id)}
                         onChange={(e) => {
-                          const checked = e.target.checked;
-                          setFormData(prev => ({
-                            ...prev,
-                            assigned_template_ids: checked 
-                              ? [...prev.assigned_template_ids, template.id]
-                              : prev.assigned_template_ids.filter(id => id !== template.id)
-                          }));
+                          setCourseIds(e.target.checked ? [...checkedIds, course.id] : checkedIds.filter(id => id !== course.id));
                         }}
                       />
                       <div className="flex-1">
-                        <p className="text-sm font-medium text-slate-700">{template.title}</p>
+                        <p className="text-sm font-medium text-slate-700">{course.title}</p>
                       </div>
                     </label>
                   ))}
-                  {templates.length === 0 && (
-                    <p className="text-sm text-slate-500 italic p-2">No global templates available.</p>
+                  {courses.length === 0 && (
+                    <p className="text-sm text-slate-500 p-2">{coursesFailed ? 'Courses could not be loaded.' : 'No published courses yet.'}</p>
                   )}
                 </div>
               )}

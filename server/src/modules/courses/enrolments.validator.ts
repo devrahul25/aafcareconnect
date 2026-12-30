@@ -8,6 +8,13 @@ export const createEnrolmentSchema = z.object({
     }),
 });
 
+export const bulkEnrolmentSchema = z.object({
+    body: z.object({
+        course_id: z.string().uuid(),
+        user_ids: z.array(z.string().uuid()).min(1).max(1000),
+    }),
+});
+
 export const updateEnrolmentSchema = z.object({
     body: z.object({
         status: z.enum(['ENROLLED', 'IN_PROGRESS', 'COMPLETED', 'FAILED']).optional(),

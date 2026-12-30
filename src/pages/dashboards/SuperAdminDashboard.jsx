@@ -58,7 +58,7 @@ export default function SuperAdminDashboard({ name }) {
       />
 
       <StatGrid>
-        <StatCard label="Active organisations" value={d.organizations.active} note={`${d.organizations.total} in total`} icon={Building2} to="/superadmin/organisations" hint="Organisations that can sign in now, including those on a trial. Suspended and deleted ones are not counted." />
+        <StatCard label="Active organisations" value={d.organizations.active} note={`${d.organizations.total} in total`} icon={Building2} tone="navy" to="/superadmin/organisations" hint="Organisations that can sign in now, including those on a trial. Suspended and deleted ones are not counted." />
         <StatCard label="Active people" value={d.people.total} note={`${plural(d.people.learners, "learner")}, ${d.people.staff} staff`} icon={Users} to="/superadmin/users" hint="People with an active account. Suspended accounts and people waiting for approval are not counted." />
         <StatCard label="Completed this month" value={d.completions.this_month} note={`${d.completions.last_month} last month`} icon={CheckCircle2} tone="green" to="/superadmin/reports" hint={HINTS.completions} />
         <StatCard label="Renewals due" value={d.subscriptions.renewals.length} note={`${plural(d.subscriptions.active, "active subscription")}`} icon={CreditCard} tone={d.subscriptions.renewals.length ? "amber" : "slate"} to="/superadmin/subscriptions" hint="Active subscriptions that renew in the next 60 days, or whose renewal date has passed." />

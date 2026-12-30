@@ -1,213 +1,133 @@
-import React, { useState, useEffect } from 'react';
-import { apiClient } from '@/api/apiClient';
-import { Loader2, BookOpen, Search, Plus, Trash2 } from 'lucide-react';
-import toast from 'react-hot-toast';
-import { useQueryClient } from '@tanstack/react-query';
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookOpen, Plus, Trash2 } from "lucide-react";
+import { apiClient } from "@/api/apiClient";
+import Modal, { ConfirmDialog, dialogButton } from "@/components/ui/Modal";
+import { toast } from "@/components/ui/use-toast";
+import { refreshCourseData } from "@/lib/courseAccess";
+import { errorText } from "@/lib/errorText";
+import { formatDate } from "@/lib/training";
 
-export default function AssignedCoursesTab({ staffId }) {
+const STATUS = {
+  ENROLLED: ["Not started", "bg-slate-100 text-slate-700"],
+  IN_PROGRESS: ["In progress", "bg-blue-100 text-blue-800"],
+  COMPLETED: ["Completed", "bg-emerald-100 text-emerald-800"],
+  FAILED: ["Quiz not passed", "bg-amber-100 text-amber-900"],
+};
+
+/** A staff member's courses. `orgId` is set when a super admin looks at another organisation. */
+export default function AssignedCoursesTab({ staffId, orgId }) {
   const queryClient = useQueryClient();
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  
-  // For assigning new course
-  const [showAssign, setShowAssign] = useState(false);
-  const [availableCourses, setAvailableCourses] = useState([]);
-  const [assigning, setAssigning] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState(null);
+  const orgParam = orgId ? { organization_id: orgId } : {};
 
-  useEffect(() => {
-    fetchCourses();
-    const handleFocus = () => fetchCourses();
-    window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
-  }, [staffId]);
+  const enrolments = useQuery({
+    queryKey: ["course-enrolments", staffId, orgId || "current"],
+    queryFn: () => apiClient.get("/course-enrolments", { params: { user_id: staffId, ...orgParam } }).then((res) => res.data.data || []),
+    refetchOnWindowFocus: true,
+  });
+  const courses = useQuery({
+    queryKey: ["courses", orgId || "current"],
+    queryFn: () => apiClient.get("/courses", { params: orgParam }).then((res) => res.data.data || []),
+    enabled: adding,
+  });
 
-  const fetchCourses = async () => {
-    try {
-      setLoading(true);
-      const res = await apiClient.get(`/course-enrolments?user_id=${staffId}`);
-      setCourses(res.data.data || []);
-    } catch (err) {
-      toast.error('Failed to load assigned courses');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const assign = useMutation({
+    mutationFn: (courseId) => apiClient.post("/course-enrolments", { user_id: staffId, course_id: courseId, ...orgParam }, { params: orgParam }),
+    onSuccess: () => {
+      toast({ title: "Course assigned" });
+      refreshCourseData(queryClient);
+    },
+    onError: (err) => toast({ title: "Course not assigned", description: errorText(err), variant: "destructive" }),
+  });
+  const unassign = useMutation({
+    mutationFn: (id) => apiClient.delete(`/course-enrolments/${id}`, { params: orgParam }),
+    onSuccess: () => {
+      toast({ title: "Course removed" });
+      setRemoving(null);
+      refreshCourseData(queryClient);
+    },
+    onError: (err) => toast({ title: "Course not removed", description: errorText(err), variant: "destructive" }),
+  });
 
-  const fetchAvailableCourses = async () => {
-    try {
-      const res = await apiClient.get('/courses?limit=100');
-      const assignedIds = courses.map(c => c.course_id);
-      setAvailableCourses((res.data.data || []).filter(c => c.status === 'PUBLISHED' && !c.is_template && !assignedIds.includes(c.id)));
-    } catch (err) {
-      toast.error('Failed to fetch available courses');
-    }
-  };
-
-  const handleAssignClick = () => {
-    setShowAssign(true);
-    fetchAvailableCourses();
-  };
-
-  const assignCourse = async (courseId) => {
-    try {
-      setAssigning(true);
-      await apiClient.post('/course-enrolments', { user_id: staffId, course_id: courseId });
-      toast.success('Course assigned');
-      setShowAssign(false);
-      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
-      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      fetchCourses();
-    } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to assign course');
-    } finally {
-      setAssigning(false);
-    }
-  };
-
-  const unassignCourse = async (enrolmentId) => {
-    if (!window.confirm('Are you sure you want to unassign this course? Progress will be lost.')) return;
-    try {
-      await apiClient.delete(`/course-enrolments/${enrolmentId}`);
-      toast.success('Course unassigned');
-      queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
-      queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
-      fetchCourses();
-    } catch (err) {
-      toast.error('Failed to unassign course');
-    }
-  };
-
-  const filtered = courses.filter(c => 
-    c.course?.title?.toLowerCase().includes(search.toLowerCase())
-  );
+  const list = enrolments.data || [];
+  const available = (courses.data || []).filter((c) => c.status === "PUBLISHED" && !c.is_template && !list.some((e) => e.course_id === c.id));
 
   return (
-    <div className="p-8">
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-bold text-slate-900">Assigned Courses</h2>
-        <button 
-          onClick={handleAssignClick}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm"
-        >
-          <Plus size={16} /> Assign Course
+    <div className="p-4 sm:p-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-slate-900">Assigned courses</h2>
+        <button type="button" onClick={() => setAdding(true)} className={dialogButton.primary}>
+          <Plus size={16} /> Assign course
         </button>
       </div>
 
-      {showAssign && (
-        <div className="mb-6 p-4 border border-blue-100 bg-blue-50 rounded-xl">
-          <h3 className="font-bold text-slate-900 mb-4">Assign New Course</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-h-60 overflow-y-auto">
-            {availableCourses.map(course => (
-              <div key={course.id} className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600">
-                    <BookOpen size={16} />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-slate-900 text-sm">{course.title}</p>
-                    <p className="text-xs text-slate-500 line-clamp-1">{course.description || 'No description'}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => assignCourse(course.id)}
-                  disabled={assigning}
-                  className="px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded hover:bg-blue-500 disabled:opacity-50 ml-2 whitespace-nowrap"
-                >
-                  Assign
-                </button>
-              </div>
-            ))}
-            {availableCourses.length === 0 && (
-              <div className="col-span-full py-4 text-center text-sm text-slate-500">
-                No new courses available to assign.
-              </div>
-            )}
-          </div>
-          <div className="mt-4 flex justify-end">
-            <button 
-              onClick={() => setShowAssign(false)}
-              className="px-4 py-2 text-sm font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-          </div>
+      {enrolments.isPending ? (
+        <div className="space-y-2" role="status" aria-label="Loading courses">
+          {[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-100" />)}
         </div>
-      )}
-
-      <div className="mb-6 relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-        <input 
-          type="text" 
-          placeholder="Search assigned courses..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-        />
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+      ) : enrolments.isError ? (
+        <p className="py-12 text-center text-sm text-red-700">Courses could not be loaded. Please refresh the page.</p>
+      ) : list.length === 0 ? (
+        <div className="rounded-xl bg-slate-50 py-12 text-center">
+          <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-400" />
+          <p className="font-semibold text-slate-900">No courses yet</p>
+          <p className="mt-1 text-sm text-slate-600">Assign a course and it appears in their My Learning page.</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.length === 0 ? (
-            <div className="text-center py-12 border border-dashed border-slate-200 rounded-xl">
-              <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-lg font-medium text-slate-900">No courses found</h3>
-              <p className="text-slate-500 text-sm">This staff member has not been assigned any courses yet.</p>
-            </div>
+        <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+          {list.map((e) => {
+            const [label, tone] = STATUS[e.status] || STATUS.ENROLLED;
+            return (
+              <li key={e.id} className="flex items-center gap-4 p-4">
+                <span className="hidden h-12 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-blue-100 text-blue-700 sm:flex">
+                  {e.course?.thumbnail_url ? <img src={e.course.thumbnail_url} alt="" className="h-full w-full object-cover" /> : <BookOpen size={20} />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-slate-900">{e.course?.title || "Course"}</span>
+                  <span className="block text-sm text-slate-600">Assigned {formatDate(e.enrolled_date)}, {e.progress_percent}% done</span>
+                </span>
+                <span className={`flex-shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>{label}</span>
+                <button type="button" onClick={() => setRemoving(e)} aria-label={`Remove ${e.course?.title || "course"}`} className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700">
+                  <Trash2 size={16} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {adding && (
+        <Modal title="Assign a course" onClose={() => setAdding(false)} busy={assign.isPending}>
+          {courses.isPending ? (
+            <div className="h-24 animate-pulse rounded-xl bg-slate-100" role="status" aria-label="Loading courses" />
+          ) : courses.isError ? (
+            <p className="py-8 text-center text-sm text-red-700">Courses could not be loaded. Please close this and try again.</p>
+          ) : available.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-600">There are no more courses to assign.</p>
           ) : (
-            filtered.map(enrolment => (
-              <div key={enrolment.id} className="flex items-center justify-between p-4 border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors">
-                <div className="flex items-center gap-4">
-                  {enrolment.course?.thumbnail_url ? (
-                    <img src={enrolment.course.thumbnail_url} alt="Course" className="w-16 h-12 object-cover rounded-lg" />
-                  ) : (
-                    <div className="w-16 h-12 bg-blue-100 rounded-lg flex items-center justify-center text-blue-700">
-                      <BookOpen size={20} />
-                    </div>
-                  )}
-                  <div>
-                    <div className="font-bold text-slate-900">{enrolment.course?.title || 'Unknown Course'}</div>
-                    <div className="text-sm text-slate-500">
-                      Enrolled: {new Date(enrolment.created_at).toLocaleDateString()}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <div className="flex flex-col items-end">
-                    <span className="text-sm font-bold text-slate-700">{enrolment.progress_percent}%</span>
-                    <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden mt-1">
-                      <div 
-                        className="h-full bg-blue-500 rounded-full" 
-                        style={{ width: `${enrolment.progress_percent}%` }}
-                      />
-                    </div>
-                  </div>
-                  <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${
-                    enrolment.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-700' :
-                    enrolment.status === 'IN_PROGRESS' ? 'bg-amber-100 text-amber-700' :
-                    enrolment.status === 'FAILED' ? 'bg-red-100 text-red-700' :
-                    'bg-blue-100 text-blue-700'
-                  }`}>
-                    {enrolment.status.replace('_', ' ')}
-                  </span>
-                  <button 
-                    onClick={() => unassignCourse(enrolment.id)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    title="Unassign Course"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
-            ))
+            <ul className="divide-y divide-slate-200">
+              {available.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 py-3">
+                  <span className="min-w-0 truncate text-sm font-semibold text-slate-900">{c.title}</span>
+                  <button type="button" disabled={assign.isPending} onClick={() => assign.mutate(c.id)} className={dialogButton.plain}>Assign</button>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </Modal>
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove "${removing.course?.title || "this course"}"?`}
+          confirmLabel="Remove course"
+          busy={unassign.isPending}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => unassign.mutate(removing.id)}
+        >
+          <p>{removing.status === "ENROLLED" ? "It has not been started, so nothing will be lost." : "Their progress and result in this course will be deleted and cannot be brought back."}</p>
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { coursesService } from './courses.service';
+import { courseAccessService } from './course-access.service';
 import { isSuperAdmin } from '../auth/super-admin.guard';
 
 export const listCourses = asyncHandler(async (req: Request, res: Response) => {
@@ -12,6 +13,7 @@ export const listCourses = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getCourse = asyncHandler(async (req: Request, res: Response) => {
+  if (!isSuperAdmin(req)) await courseAccessService.requireAccess(req.organizationId!, req.params.id as string);
   const course = await coursesService.getCourseById(req.organizationId!, req.params.id as string);
   sendResponse(res, 200, course);
 });

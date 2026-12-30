@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Shield, Share2, Download, Link2, MapPin, Mail, Phone, Check } from "lucide-react";
 import { LEVEL_SYSTEM } from "@/lib/passportData";
-import { jsPDF } from "jspdf";
 
 function LevelBadge({ level }) {
   const cfg = LEVEL_SYSTEM.find(l => l.name === level) || LEVEL_SYSTEM[0];
@@ -23,9 +22,10 @@ export default function PassportHeader({ profile = {}, onDownload = undefined })
   const passportId = profile?.id || "AAF-PAS-LIVE";
   const avatar = profile?.avatar || (name ? name.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase() : "PP");
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (onDownload) { onDownload(); return; }
     try {
+      const { jsPDF } = await import("jspdf");
       const doc = new jsPDF({ unit: "mm", format: "a4" });
 
       // Slate Navy Outer Box

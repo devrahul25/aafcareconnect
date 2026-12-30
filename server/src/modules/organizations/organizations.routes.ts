@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { 
   createOrganization, listOrganizations, updateOrganization, deleteOrganization,
-  getOrganizationTypes, addOrganizationType, deleteOrganizationType, getOrganization
+  getOrganizationTypes, addOrganizationType, deleteOrganizationType, getOrganization,
+  listOrganizationCourses, giveOrganizationCourses, takeOrganizationCourses
 } from './organizations.controller';
 import { requireAuth } from '../auth/auth.middleware';
 import { requireOwnOrganization, requirePermission, requireSuperAdmin, superAdminOnlyFields } from '../auth/authorization.middleware';
@@ -31,6 +32,11 @@ router.put(
   superAdminOnlyFields('status', 'assigned_template_ids'),
   updateOrganization
 );
+
+// The courses an organisation may use (Super Admin only)
+router.get('/:id/courses', requireAuth, requireSuperAdmin, listOrganizationCourses);
+router.post('/:id/courses', requireAuth, requireSuperAdmin, giveOrganizationCourses);
+router.post('/:id/courses/remove', requireAuth, requireSuperAdmin, takeOrganizationCourses);
 
 // Endpoint to delete an organisation (Super Admin only)
 router.delete('/:id', requireAuth, requireSuperAdmin, deleteOrganization);

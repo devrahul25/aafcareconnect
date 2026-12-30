@@ -360,13 +360,17 @@ export const AuthProvider = ({ children }) => {
       // Handle the case where UI uses "Staff" but code requires "users"
       const isResourceMatch = pRes.includes(targetResource) || 
                               (targetResource === 'users' && pRes.includes('staff')) ||
-                              (targetResource === 'staff' && pRes.includes('users'));
+                              (targetResource === 'staff' && pRes.includes('users')) ||
+                              // Keep these the same as matchesPermission() on the server
+                              (targetResource === 'learners' && pRes.includes('users')) ||
+                              (targetResource === 'courses' && pRes.includes('course')) ||
+                              ((targetResource === 'roles' || targetResource === 'organization') && pRes.includes('administration'));
 
       // Map 'read' to 'view'
       if (targetAction === 'read' && (pAct.includes('view') || pAct.includes('read')) && isResourceMatch) return true;
       
       // Map specific actions
-      if (targetAction === 'create' && (pAct.includes('create') || pAct.includes('add')) && isResourceMatch) return true;
+      if (targetAction === 'create' && (pAct.includes('create') || pAct.includes('add') || pAct.includes('assign')) && isResourceMatch) return true;
       if (targetAction === 'update' && (pAct.includes('update') || pAct.includes('edit') || pAct.includes('modify')) && isResourceMatch) return true;
       if (targetAction === 'delete' && (pAct.includes('delete') || pAct.includes('remove') || pAct.includes('trash')) && isResourceMatch) return true;
 

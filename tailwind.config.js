@@ -10,6 +10,10 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)'
       },
       colors: {
+        // The home page's navy and blue, so the platform looks like one place
+        blue: { 50: '#eef5fb', 100: '#dcebf7', 200: '#bcd8ee', 300: '#8dbde2', 400: '#569bd0', 500: '#2e7dc2', 600: '#1b63b5', 700: '#164f93', 800: '#153f74', 900: '#14335c', 950: '#0a1a2d' },
+        slate: { 50: '#f3f7fa', 100: '#e9f0f5', 200: '#d6e1e9', 300: '#b7c7d3', 400: '#8297a8', 500: '#586e83', 600: '#40566c', 700: '#2e4459', 800: '#1d354e', 900: '#10263f', 950: '#0a1a2d' },
+        gold: '#f6c453',
         background: 'rgb(var(--background) / <alpha-value>)',
         foreground: 'rgb(var(--foreground) / <alpha-value>)',
         card: { DEFAULT: 'rgb(var(--card) / <alpha-value>)', foreground: 'rgb(var(--card-foreground) / <alpha-value>)' },

@@ -53,11 +53,11 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
     let orgId = 'mock-org-id';
     let mockUserId = 'mock-user-id';
     try {
-      const demoOrg = await prisma.organization.findFirst();
+      const demoOrg = await prisma.organization.findFirst({ orderBy: { created_at: 'asc' } });
       if (demoOrg) {
         orgId = demoOrg.id;
         // Find a valid user in this org to avoid foreign key errors for created_by / assigned_by fields
-        const demoUser = await prisma.user.findFirst({ where: { organization_id: orgId } });
+        const demoUser = await prisma.user.findFirst({ where: { organization_id: orgId }, orderBy: { created_at: 'asc' } });
         if (demoUser) mockUserId = demoUser.id;
       }
     } catch (e) {}

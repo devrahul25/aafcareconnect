@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { format } from "date-fns";
 import { toast } from "@/components/ui/use-toast";
+import { errorText } from "@/lib/errorText";
 
 export default function CourseTemplates() {
   const [search, setSearch] = useState("");
@@ -53,8 +54,8 @@ export default function CourseTemplates() {
       setConfirmAction(null);
       queryClient.invalidateQueries({ queryKey: ['templates'] });
     },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to delete template.", variant: "destructive" });
+    onError: (err) => {
+      toast({ title: "Course not deleted", description: errorText(err, "Failed to delete template."), variant: "destructive" });
     }
   });
 
@@ -178,7 +179,7 @@ export default function CourseTemplates() {
                       {format(new Date(t.updated_at), "dd MMM yyyy")}
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center justify-end gap-2">
                         <Link to={`/superadmin/course-builder/${t.id}`} className="text-slate-400 hover:text-blue-600 p-1.5 hover:bg-blue-50 rounded transition-colors" title="Edit Builder">
                           <Edit3 size={16} />
                         </Link>

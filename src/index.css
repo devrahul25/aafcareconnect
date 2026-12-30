@@ -1,40 +1,38 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 248 250 252;
-    --foreground: 15 23 42;
+    --background: 243 247 250;
+    --foreground: 16 38 63;
     --card: 255 255 255;
-    --card-foreground: 15 23 42;
+    --card-foreground: 16 38 63;
     --popover: 255 255 255;
-    --popover-foreground: 15 23 42;
-    --primary: 37 99 235;
+    --popover-foreground: 16 38 63;
+    --primary: 27 99 181;
     --primary-foreground: 255 255 255;
-    --secondary: 241 245 249;
-    --secondary-foreground: 51 65 85;
-    --muted: 241 245 249;
-    --muted-foreground: 100 116 139;
-    --accent: 239 246 255;
-    --accent-foreground: 37 99 235;
+    --secondary: 233 240 245;
+    --secondary-foreground: 46 68 89;
+    --muted: 233 240 245;
+    --muted-foreground: 88 110 131;
+    --accent: 238 245 251;
+    --accent-foreground: 27 99 181;
     --destructive: 239 68 68;
     --destructive-foreground: 255 255 255;
-    --border: 226 232 240;
-    --input: 226 232 240;
-    --ring: 37 99 235;
+    --border: 214 225 233;
+    --input: 214 225 233;
+    --ring: 27 99 181;
     --radius: 0.75rem;
-    --font-heading: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-    --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-heading: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+    --font-body: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Young Serif', Georgia, serif;
     --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
-    --sidebar-bg: 15 23 42;
-    --sidebar-fg: 148 163 184;
-    --sidebar-active-bg: 37 99 235;
-    --sidebar-active-fg: 255 255 255;
-    --sidebar-hover-bg: 30 41 59;
+    --sidebar-bg: 16 38 63;
+    --sidebar-fg: 183 199 211;
+    --sidebar-active-bg: 227 238 245;
+    --sidebar-active-fg: 16 38 63;
+    --sidebar-hover-bg: 29 53 78;
   }
 }
 
@@ -45,7 +43,7 @@
 }
 
 @layer components {
-  .card { @apply bg-white rounded-xl border border-slate-200 shadow-sm; }
+  .card { @apply bg-white rounded-2xl border border-slate-200/70; }
   .card-hover { @apply hover:shadow-md hover:border-slate-300 transition-all duration-150; }
 
   /* Sidebar */
@@ -54,15 +52,17 @@
 
   .sidebar { background: rgb(var(--sidebar-bg)); }
   .sidebar-item {
-    @apply text-slate-400 transition-all duration-150;
+    color: rgb(var(--sidebar-fg));
+    @apply transition-colors duration-150;
   }
   .sidebar-item:hover {
     background: rgb(var(--sidebar-hover-bg));
-    @apply text-slate-100;
+    @apply text-white;
   }
   .sidebar-item.active {
     background: rgb(var(--sidebar-active-bg));
-    @apply text-white;
+    color: rgb(var(--sidebar-active-fg));
+    @apply font-semibold;
   }
 
   /* Status badges */
