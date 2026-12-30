@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, PlayCircle, Lock, FileText } from "lucide-react";
+import { CheckCircle2, Circle, PlayCircle, Lock, FileText, X } from "lucide-react";
+import CourseDrawer from "./CourseDrawer";
 import HandbookReaderModal from "./HandbookReaderModal";
 
 function lessonsTotal(course) {
@@ -14,7 +15,8 @@ export default function CourseSidebar({
   completedLessons,
   lockedAfterIndex = Infinity,
   onSelect,
-  onContinue,
+  open = false,
+  onClose,
   onBack,
   backLabel = "← Back to My Learning",
 }) {
@@ -29,9 +31,17 @@ export default function CourseSidebar({
   let runningIdx = -1;
 
   return (
-    <aside className="w-72 flex-shrink-0 h-full sidebar flex flex-col">
+    <CourseDrawer side="left" inlineFrom="lg" open={open} onClose={onClose} label="Course lessons" className="w-72 sidebar">
       {/* Course header */}
-      <div className="px-4 py-4 border-b border-white/5 flex-shrink-0">
+      <div className="relative px-4 py-4 border-b border-white/5 flex-shrink-0">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close lesson menu"
+          className="lg:hidden absolute right-2 top-2 w-11 h-11 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10"
+        >
+          <X size={20} />
+        </button>
         {typeof onBack === "function" ? (
           <button
             type="button"
@@ -82,9 +92,13 @@ export default function CourseSidebar({
                     <button
                       key={lesson.id}
                       disabled={isLocked}
-                      title={isLocked ? "Complete the previous video or PDF lesson to unlock" : undefined}
-                      onClick={() => !isLocked && onSelect(mi, li)}
-                      className={`sidebar-item w-full text-left flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium ${
+                      title={isLocked ? "Finish the earlier video, PDF or quiz to unlock" : undefined}
+                      onClick={() => {
+                        if (isLocked) return;
+                        onSelect(mi, li);
+                        onClose?.();
+                      }}
+                      className={`sidebar-item w-full text-left flex items-start gap-2.5 rounded-lg px-2.5 py-3 lg:py-2 text-sm font-medium ${
                         current ? "active" : ""
                       } ${isLocked ? "opacity-45 cursor-not-allowed" : ""}`}
                     >
@@ -153,6 +167,6 @@ export default function CourseSidebar({
         resource={activeHandbook}
         onClose={() => setActiveHandbook(null)}
       />
-    </aside>
+    </CourseDrawer>
   );
 }

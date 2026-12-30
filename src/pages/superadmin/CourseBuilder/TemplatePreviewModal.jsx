@@ -15,6 +15,8 @@ export default function TemplatePreviewModal({ course, onClose }) {
   const [completedLessons, setCompletedLessons] = useState(() => new Set());
   const [passedCourse, setPassedCourse] = useState(false);
   const [showCertificate, setShowCertificate] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
   const transformedCourse = useMemo(() => {
@@ -235,6 +237,8 @@ export default function TemplatePreviewModal({ course, onClose }) {
           completedLessons={completedLessons}
           lockedAfterIndex={Infinity}
           onSelect={selectLesson}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
           onBack={onClose}
           backLabel="← Back to Course Builder"
         />
@@ -254,6 +258,8 @@ export default function TemplatePreviewModal({ course, onClose }) {
             onPrev={goPrev}
             onNext={goNext}
             onMarkComplete={markComplete}
+          onOpenMenu={() => setMenuOpen(true)}
+          onOpenNotes={showRightPanel ? () => setNotesOpen(true) : undefined}
           />
 
           <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -310,6 +316,8 @@ export default function TemplatePreviewModal({ course, onClose }) {
                 lesson={lesson}
                 panel={panel}
                 setPanel={setPanel}
+              open={notesOpen}
+              onClose={() => setNotesOpen(false)}
                 courseResources={transformedCourse.resources || []}
               />
             )}

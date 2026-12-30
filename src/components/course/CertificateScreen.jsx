@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Award, Download, CheckCircle2, BookOpen, Clock, Loader2 } from "lucide-react";
 import confetti from "canvas-confetti";
 import CertificateTemplate, {
@@ -12,9 +12,25 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { toast } from "@/components/ui/use-toast";
 
+// The certificate is drawn at a fixed size and scaled down to fit the page
+const CERT_WIDTH = 1050;
+const CERT_HEIGHT = 742;
+const MAX_SCALE = 0.72;
+
 export default function CertificateScreen({ course, learnerName, organisationName, organisationLogo }) {
   const { user } = useAuth();
   const [downloading, setDownloading] = useState(false);
+  const previewRef = useRef(null);
+  const [scale, setScale] = useState(MAX_SCALE);
+
+  useLayoutEffect(() => {
+    const fit = () => setScale(Math.min(MAX_SCALE, previewRef.current.clientWidth / CERT_WIDTH));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(previewRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   const certIdRef = useRef(course?.cert_id || `AAF-ORG-2026-${Math.floor(100000 + Math.random() * 900000)}`);
   const effectiveCertId = course?.cert_id || certIdRef.current;
 
@@ -67,9 +83,9 @@ export default function CertificateScreen({ course, learnerName, organisationNam
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+    <div className="flex-1 overflow-y-auto bg-slate-50 p-3 sm:p-6">
       <div className="max-w-4xl mx-auto">
-        <div className="card p-8 text-center border-emerald-200 shadow-sm">
+        <div className="card p-4 sm:p-8 text-center border-emerald-200 shadow-sm">
           <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-3">
             <Award size={36} className="text-emerald-600" />
           </div>
@@ -87,39 +103,41 @@ export default function CertificateScreen({ course, learnerName, organisationNam
           </p>
 
           {/* High-Fidelity Certificate Preview Card */}
-          <div className="flex justify-center mb-6 overflow-x-auto rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-4">
-            <div style={{ width: "756px", height: "535px", position: "relative", flexShrink: 0 }}>
-              <div style={{ width: "1050px", height: "742px", transform: "scale(0.72)", transformOrigin: "top left" }}>
-                <CertificateTemplate
-                  id="learner-course-certificate"
-                  learnerName={learnerName || "Learner"}
-                  courseTitle={course?.certificate_title || course?.title || "Training Course"}
-                  organisationName={effectiveOrgName}
-                  organisationLogo={effectiveOrgLogo}
-                  issueDate={issueDate}
-                  expiryDate={expiryDate}
-                  level={course?.level || "Foundation"}
-                  category={course?.category || "General"}
-                  cpdHours={earnedCpd}
-                  certNumber={effectiveCertId}
-                />
+          <div className="mb-6 rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-2 sm:p-4">
+            <div ref={previewRef} className="flex justify-center overflow-hidden">
+              <div style={{ width: `${CERT_WIDTH * scale}px`, height: `${CERT_HEIGHT * scale}px`, position: "relative", flexShrink: 0 }}>
+                <div style={{ width: `${CERT_WIDTH}px`, height: `${CERT_HEIGHT}px`, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+                  <CertificateTemplate
+                    id="learner-course-certificate"
+                    learnerName={learnerName || "Learner"}
+                    courseTitle={course?.certificate_title || course?.title || "Training Course"}
+                    organisationName={effectiveOrgName}
+                    organisationLogo={effectiveOrgLogo}
+                    issueDate={issueDate}
+                    expiryDate={expiryDate}
+                    level={course?.level || "Foundation"}
+                    category={course?.category || "General"}
+                    cpdHours={earnedCpd}
+                    certNumber={effectiveCertId}
+                  />
+                </div>
               </div>
             </div>
           </div>
 
           {/* Status row */}
-          <div className="grid grid-cols-3 gap-3 mb-6 max-w-2xl mx-auto">
-            <div className="bg-emerald-50 rounded-xl p-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6 max-w-2xl mx-auto">
+            <div className="bg-emerald-50 rounded-xl p-2 sm:p-3">
               <CheckCircle2 size={16} className="text-emerald-600 mx-auto mb-1" />
               <p className="text-xs font-semibold text-emerald-700">CPD Hours Added</p>
               <p className="text-[10px] text-emerald-600">{earnedCpd} {earnedCpd === 1 ? "hour" : "hours"}</p>
             </div>
-            <div className="bg-blue-50 rounded-xl p-3">
+            <div className="bg-blue-50 rounded-xl p-2 sm:p-3">
               <BookOpen size={16} className="text-blue-600 mx-auto mb-1" />
               <p className="text-xs font-semibold text-blue-700">Progress Updated</p>
               <p className="text-[10px] text-blue-600">100% complete</p>
             </div>
-            <div className="bg-violet-50 rounded-xl p-3">
+            <div className="bg-violet-50 rounded-xl p-2 sm:p-3">
               <Clock size={16} className="text-violet-600 mx-auto mb-1" />
               <p className="text-xs font-semibold text-violet-700">Valid Until</p>
               <p className="text-[10px] text-violet-600">{validityLabel}</p>

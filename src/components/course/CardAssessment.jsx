@@ -42,7 +42,7 @@ function QuestionCard({ q, qi, total, onSubmit, onContinue }) {
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-y-auto p-6 bg-slate-50">
+    <div className="flex-1 flex flex-col overflow-y-auto p-4 sm:p-6 bg-slate-50">
       <div className="max-w-2xl mx-auto w-full space-y-5 animate-fade-in">
         {/* Progress header */}
         <div className="flex items-center gap-3">
@@ -173,9 +173,9 @@ function ResultsScreen({ score, total, passMark, isFinalStep = true, onRetry, on
   }, []);
 
   return (
-    <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+    <div className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
       <div className="max-w-xl mx-auto space-y-5 animate-fade-in">
-        <div className={`card p-8 text-center ${passed ? "border-emerald-200" : "border-slate-200"}`}>
+        <div className={`card p-5 sm:p-8 text-center ${passed ? "border-emerald-200" : "border-slate-200"}`}>
           <div className="flex justify-center mb-5">
             <CircularProgress value={pct} size={96} stroke={7} />
           </div>
@@ -296,9 +296,9 @@ export default function CardAssessment({
 
   if (alreadyCompleted && !retaking) {
     return (
-      <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+      <div className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
         <div className="max-w-xl mx-auto">
-          <div className="card p-8 text-center border-emerald-200">
+          <div className="card p-5 sm:p-8 text-center border-emerald-200">
             <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={30} />
             </div>
@@ -345,9 +345,9 @@ export default function CardAssessment({
   const activeQuestion = randomised[current];
   if (!activeQuestion) {
     return (
-      <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+      <div className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
         <div className="max-w-xl mx-auto">
-          <div className="card p-8 text-center border-slate-200">
+          <div className="card p-5 sm:p-8 text-center border-slate-200">
             <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 size={30} />
             </div>

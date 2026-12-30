@@ -19,6 +19,8 @@ import { resolveMediaUrl, isLegacyPlaceholderUrl } from "@/lib/chunkedUpload";
 // Serve worker with a standard .js extension so Nginx always returns application/javascript MIME type
 pdfjsLib.GlobalWorkerOptions.workerSrc = "/assets/pdf.worker.min.js";
 
+const DEFAULT_ZOOM = 1.1;
+
 function PdfPage({ pdfDoc, pageNumber, totalPages, scale, onRendered, registerRef }) {
   const canvasRef = useRef(null);
 
@@ -32,8 +34,14 @@ function PdfPage({ pdfDoc, pageNumber, totalPages, scale, onRendered, registerRe
         if (cancelled || !canvasRef.current) return;
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = page.getViewport({ scale });
         const canvas = canvasRef.current;
+        // At the starting zoom a page fills a narrow screen; zooming in then scrolls sideways
+        const scroller = canvas.closest("[data-pdf-scroll]");
+        const padding = 32;
+        const fit = scroller
+          ? Math.min(1, (scroller.clientWidth - padding) / page.getViewport({ scale: DEFAULT_ZOOM }).width)
+          : 1;
+        const viewport = page.getViewport({ scale: scale * fit });
         const ctx = canvas.getContext("2d");
 
         canvas.width = Math.floor(viewport.width * dpr);
@@ -74,11 +82,11 @@ function PdfPage({ pdfDoc, pageNumber, totalPages, scale, onRendered, registerRe
   return (
     <div
       ref={(el) => registerRef && registerRef(pageNumber, el)}
-      className="flex flex-col items-center gap-1.5"
+      className="flex flex-col items-center gap-1.5 w-max min-w-full"
     >
       <canvas
         ref={canvasRef}
-        className="bg-white shadow-md rounded border border-slate-200 max-w-full"
+        className="bg-white shadow-md rounded border border-slate-200"
       />
       {totalPages > 1 && (
         <span className="text-[11px] font-medium text-slate-500 bg-white/80 px-2 py-0.5 rounded-full border border-slate-200">
@@ -94,7 +102,7 @@ export default function PdfBlock({
   title,
   isCompleted = false,
   requireFullScroll = true,
-  heightClass = "h-[540px]",
+  heightClass = "h-[58vh] sm:h-[540px]",
   onDocumentComplete,
 }) {
   const normalizedUrl = resolveMediaUrl(url);
@@ -110,7 +118,7 @@ export default function PdfBlock({
   const [renderedCount, setRenderedCount] = useState(0);
   const [loading, setLoading] = useState(Boolean(normalizedUrl));
   const [error, setError] = useState("");
-  const [zoom, setZoom] = useState(1.1);
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [scrollPct, setScrollPct] = useState(isCompleted ? 100 : 0);
   const [readComplete, setReadComplete] = useState(Boolean(isCompleted));
 
@@ -323,7 +331,7 @@ export default function PdfBlock({
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-shrink-0">
           {/* Page Navigation Controls */}
           {pdfDoc && numPages > 0 && (
             <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-1.5 py-0.5">
@@ -388,10 +396,11 @@ export default function PdfBlock({
           <button
             type="button"
             onClick={handleDownload}
+            aria-label="Download PDF"
             disabled={!normalizedUrl || Boolean(error)}
             className="h-7 px-3 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40 flex items-center gap-1.5 transition-colors"
           >
-            <Download size={12} /> Download
+            <Download size={12} /> <span className="hidden sm:inline">Download</span>
           </button>
         </div>
       </div>
@@ -422,8 +431,9 @@ export default function PdfBlock({
         <div className="relative">
           <div
             ref={scrollRef}
+            data-pdf-scroll
             onScroll={checkScrollProgress}
-            className={`${heightClass} overflow-y-auto bg-slate-200/75 p-4 space-y-4`}
+            className={`${heightClass} overflow-auto bg-slate-200/75 p-4 space-y-4`}
           >
             {Array.from({ length: numPages }, (_, idx) => (
               <PdfPage

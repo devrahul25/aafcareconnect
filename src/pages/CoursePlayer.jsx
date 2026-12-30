@@ -104,6 +104,8 @@ export default function CoursePlayer() {
   const [issuedCertificate, setIssuedCertificate] = useState(null);
   const [lastQuizScore, setLastQuizScore] = useState(100);
   const [quizInProgress, setQuizInProgress] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
   // Initialize completed lessons from backend data on load
@@ -443,7 +445,7 @@ export default function CoursePlayer() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-screen supports-[height:100dvh]:h-[100dvh] overflow-hidden bg-slate-50">
       <CourseSidebar
         course={transformedCourse}
         currentModuleIdx={currentModuleIdx}
@@ -451,6 +453,8 @@ export default function CoursePlayer() {
         completedLessons={completedLessons}
         lockedAfterIndex={lockedAfterIndex}
         onSelect={selectLesson}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
       />
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <CourseTopBar
@@ -468,6 +472,8 @@ export default function CoursePlayer() {
           onPrev={goPrev}
           onNext={goNext}
           onMarkComplete={markComplete}
+          onOpenMenu={() => setMenuOpen(true)}
+          onOpenNotes={showRightPanel ? () => setNotesOpen(true) : undefined}
         />
         <div className="flex flex-1 overflow-hidden">
           <div className="flex flex-1 min-w-0 overflow-hidden">{renderMain()}</div>
@@ -476,6 +482,8 @@ export default function CoursePlayer() {
               lesson={lesson}
               panel={panel}
               setPanel={setPanel}
+              open={notesOpen}
+              onClose={() => setNotesOpen(false)}
               courseResources={transformedCourse.resources || []}
             />
           )}

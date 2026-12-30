@@ -311,7 +311,7 @@ export default function VideoBlock({
   return (
     <div className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-sm">
       {/* Video Surface */}
-      <div className="relative flex items-center justify-center bg-slate-950 min-h-[300px]">
+      <div className="relative flex items-center justify-center bg-slate-950 min-h-[180px] sm:min-h-[300px]">
         {mediaError ? (
           <div className="p-8 text-center max-w-md">
             <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto mb-3" />

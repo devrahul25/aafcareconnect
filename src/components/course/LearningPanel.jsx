@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { NotebookPen, BookOpen, FileDown, Save, CheckCircle2, FileText, Eye, Download } from "lucide-react";
+import { NotebookPen, BookOpen, FileDown, Save, CheckCircle2, FileText, Eye, Download, X } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/chunkedUpload";
+import CourseDrawer from "./CourseDrawer";
 import HandbookReaderModal from "./HandbookReaderModal";
 
 const TABS = [
@@ -20,7 +21,7 @@ function inferResourceType(item) {
   return "LINK";
 }
 
-export default function LearningPanel({ lesson, panel, setPanel, courseResources = [] }) {
+export default function LearningPanel({ lesson, panel, setPanel, courseResources = [], open = false, onClose }) {
   const [tab, setTab] = useState("notes");
   const [saved, setSaved] = useState(false);
   const [activeResource, setActiveResource] = useState(null);
@@ -57,7 +58,18 @@ export default function LearningPanel({ lesson, panel, setPanel, courseResources
   const resources = [...mappedCourseResources, ...lessonResources];
 
   return (
-    <aside className="w-80 flex-shrink-0 h-full bg-white border-l border-slate-200 flex flex-col">
+    <CourseDrawer side="right" inlineFrom="xl" open={open} onClose={onClose} label="Notes and resources" className="w-80 bg-white border-l border-slate-200">
+      <div className="xl:hidden flex items-center justify-between pl-4 pr-2 py-1 border-b border-slate-200 flex-shrink-0">
+        <p className="text-sm font-bold text-slate-900">Notes and resources</p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close notes"
+          className="w-11 h-11 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100"
+        >
+          <X size={20} />
+        </button>
+      </div>
       {/* Tabs */}
       <div className="flex border-b border-slate-200 flex-shrink-0">
         {TABS.map((t) => {
@@ -94,7 +106,7 @@ export default function LearningPanel({ lesson, panel, setPanel, courseResources
               onChange={(e) => update("notes", e.target.value)}
               placeholder="Jot down key thoughts, reminders or questions for this lesson…"
               rows={12}
-              className="w-full p-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+              className="w-full p-3 text-base sm:text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
             />
             <button
               onClick={handleSave}
@@ -119,7 +131,7 @@ export default function LearningPanel({ lesson, panel, setPanel, courseResources
                 onChange={(e) => update("learned", e.target.value)}
                 placeholder="Summarise the most important things you take from this lesson…"
                 rows={5}
-                className="w-full p-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                className="w-full p-3 text-base sm:text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
               />
             </div>
             <div>
@@ -129,7 +141,7 @@ export default function LearningPanel({ lesson, panel, setPanel, courseResources
                 onChange={(e) => update("practice", e.target.value)}
                 placeholder="Describe what you will do differently as a foster carer…"
                 rows={5}
-                className="w-full p-3 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                className="w-full p-3 text-base sm:text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
               />
             </div>
             <button
@@ -223,6 +235,6 @@ export default function LearningPanel({ lesson, panel, setPanel, courseResources
         resource={activeResource}
         onClose={() => setActiveResource(null)}
       />
-    </aside>
+    </CourseDrawer>
   );
 }

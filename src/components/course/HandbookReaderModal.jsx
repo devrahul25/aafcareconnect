@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X, FileText, Download, ExternalLink } from "lucide-react";
 import PdfBlock from "./blocks/PdfBlock";
 import { resolveMediaUrl } from "@/lib/chunkedUpload";
@@ -36,7 +37,8 @@ export default function HandbookReaderModal({ resource, onClose }) {
   const fileType = inferFileType(resource);
   const isPdf = isPdfResource(resource);
 
-  return (
+  // Rendered outside the side panels, which move and would otherwise carry it with them
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
       onClick={onClose}
@@ -122,6 +124,7 @@ export default function HandbookReaderModal({ resource, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
