@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
-import { useAuth } from '@/lib/AuthContext';
+import { useAuth, ROLE_LEVEL } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
+import { Forbidden } from '@/components/PermissionRoute';
 
 const DefaultFallback = () => (
   <div className="fixed inset-0 flex items-center justify-center">
@@ -9,8 +10,16 @@ const DefaultFallback = () => (
   </div>
 );
 
-export default function ProtectedRoute({ children, fallback = <DefaultFallback />, unauthenticatedElement }) {
-  const { isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth } = useAuth();
+/**
+ * Custom roles have no level of their own: they count as organisation admins if
+ * they hold admin:manage, otherwise as the lowest level.
+ */
+function getUserLevel(user, hasPermission) {
+  return ROLE_LEVEL[user?.role] || (hasPermission('admin', 'manage') ? ROLE_LEVEL.org_admin : 1);
+}
+
+export default function ProtectedRoute({ children, requiredLevel, fallback = <DefaultFallback />, unauthenticatedElement }) {
+  const { user, hasPermission, isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth } = useAuth();
 
   useEffect(() => {
     if (!authChecked && !isLoadingAuth) {
@@ -31,6 +40,10 @@ export default function ProtectedRoute({ children, fallback = <DefaultFallback /
 
   if (!isAuthenticated) {
     return unauthenticatedElement;
+  }
+
+  if (requiredLevel && getUserLevel(user, hasPermission) < requiredLevel) {
+    return <Forbidden />;
   }
 
   return children ? children : <Outlet />;

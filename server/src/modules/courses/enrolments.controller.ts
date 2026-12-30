@@ -3,16 +3,7 @@ import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { enrolmentsService } from './enrolments.service';
 import { prisma } from '../../config/database';
-
-function isSuperAdminUser(req: Request): boolean {
-    const roleMatches = (name?: string | null) =>
-        Boolean(name && name.trim().toLowerCase().replace(/[\s-]+/g, '_') === 'super_admin');
-    return Boolean(
-        roleMatches((req.user as any)?.role) ||
-        req.user?.user_roles?.some((ur: any) => roleMatches(ur.role?.name)) ||
-        req.user?.email === 'admin@demo.com'
-    );
-}
+import { isSuperAdmin as isSuperAdminUser } from '../auth/super-admin.guard';
 
 export const listEnrolments = asyncHandler(async (req: Request, res: Response) => {
     const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;

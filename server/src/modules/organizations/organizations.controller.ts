@@ -352,9 +352,11 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
       const cleanEmail = email.trim().toLowerCase();
       
       // Find the org admin user (or primary user)
+      // Never a super admin: whoever controls the new address could reset the password
       let adminUser = await prisma.user.findFirst({
         where: {
           organization_id: id as string,
+          NOT: { user_roles: { some: { role: { name: 'super_admin' } } } },
           user_roles: {
             some: {
               role: {
@@ -368,7 +370,10 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
 
       if (!adminUser) {
         adminUser = await prisma.user.findFirst({
-          where: { organization_id: id as string },
+          where: {
+            organization_id: id as string,
+            NOT: { user_roles: { some: { role: { name: 'super_admin' } } } },
+          },
           orderBy: { created_at: 'asc' }
         });
       }

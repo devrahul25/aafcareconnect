@@ -3,12 +3,14 @@ import { UsersController } from './users.controller';
 import { requireAuth, AuthenticatedRequest } from '../auth/auth.middleware';
 import { requirePermission } from '../auth/authorization.middleware';
 import { authorizationService } from '../auth/authorization.service';
+import { guardInvitedEmail, guardRoleAssignment, guardTargetUser } from '../auth/super-admin.guard';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 
 const router = Router();
 
 // All routes require authentication
 router.use(requireAuth);
+router.param('userId', guardTargetUser);
 
 // Read access middleware for listing users (allows users:read or learners:read when filtering by learner)
 const requireUsersListPermission = async (req: Request, res: Response, next: NextFunction) => {
@@ -43,6 +45,8 @@ router.get(
 router.post(
     '/invite',
     requirePermission('users', 'manage'),
+    guardRoleAssignment,
+    guardInvitedEmail,
     asyncHandler(UsersController.inviteUser)
 );
 
@@ -109,6 +113,7 @@ router.delete(
 router.post(
     '/:userId/approve',
     requirePermission('users', 'manage'),
+    guardRoleAssignment,
     asyncHandler(UsersController.approveUser)
 );
 
@@ -123,6 +128,7 @@ router.post(
 router.patch(
     '/:userId/role',
     requirePermission('users', 'manage'),
+    guardRoleAssignment,
     asyncHandler(UsersController.updateUserRole)
 );
 

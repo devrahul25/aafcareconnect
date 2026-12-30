@@ -4,10 +4,18 @@ import dotenv from 'dotenv';
 // Load environment variables from .env file if present
 dotenv.config();
 
+// Sample values that have appeared in the code or .env.example, so they are not secret
+const SAMPLE_JWT_SECRETS = [
+  'your-super-secret-jwt-key-for-dev-only-min-32-chars',
+  'super_secret_jwt_key_that_is_at_least_32_chars',
+];
+
 const envSchema = z.object({
   // Application
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3001),
+  // Enables the built-in test logins. Only honoured when NODE_ENV is development.
+  ALLOW_TEST_LOGINS: z.enum(['true', 'false']).default('false'),
   FRONTEND_URL: z.string().url(),
   API_URL: z.string().url().optional(),
 
@@ -36,7 +44,11 @@ const envSchema = z.object({
   AWS_CLOUDFRONT_PRIVATE_KEY: z.string().min(1).optional(),
 
   // JWT & Authentication
-  JWT_SECRET: z.string().min(32).default('your-super-secret-jwt-key-for-dev-only-min-32-chars'),
+  // No default: anyone who knows this value can forge a login for any user
+  JWT_SECRET: z
+    .string({ required_error: 'Required. Set a private random value of at least 32 characters' })
+    .min(32, 'Must be at least 32 characters')
+    .refine((value) => !SAMPLE_JWT_SECRETS.includes(value), 'This is a sample value. Set a private random one'),
   JWT_EXPIRES_IN: z.string().default('7d'),
   OTP_SECRET: z.string().min(32),
 
@@ -74,3 +86,7 @@ if (!_env.success) {
 }
 
 export const env = _env.data;
+
+// Needs an explicit opt-in as well as development mode, because NODE_ENV falls back
+// to development when a server is deployed without it.
+export const testLoginsEnabled = env.NODE_ENV === 'development' && env.ALLOW_TEST_LOGINS === 'true';

@@ -1,11 +1,11 @@
 import { useState, useRef, useEffect } from "react";
-import { Bell, Search, Building2, Users, Library, LogOut, ChevronDown } from "lucide-react";
+import { Bell, Search, Building2, Users, Library, LogOut, ChevronDown, HelpCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
 
-export default function TopBar({ user, title, actions }) {
+export default function TopBar({ user, title, actions, onStartTour }) {
   const { logout } = useAuth();
   const [searchFocused, setSearchFocused] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -85,6 +85,7 @@ export default function TopBar({ user, title, actions }) {
         {user && (
           <div
             ref={userMenuRef}
+            data-tour="profile-menu"
             className="relative ml-1"
             onMouseEnter={() => setUserMenuOpen(true)}
             onMouseLeave={() => setUserMenuOpen(false)}
@@ -129,6 +130,18 @@ export default function TopBar({ user, title, actions }) {
                       {user.role?.replace(/_/g, ' ') || "Admin"}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onStartTour();
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <HelpCircle size={14} />
+                    <span>Take the tour</span>
+                  </button>
                   <button
                     type="button"
                     role="menuitem"

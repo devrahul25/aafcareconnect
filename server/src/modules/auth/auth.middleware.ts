@@ -3,6 +3,7 @@ import { tokenService } from '../../shared/providers/token/jwt.token.service';
 import { prisma } from '../../config/database';
 import { permissionService, isAdminRoleName } from './permission.service';
 import { logger } from '../../config/logger';
+import { testLoginsEnabled } from '../../config/env';
 import { OrganizationStatus, UserStatus } from '@prisma/client';
 
 export interface AuthenticatedUser {
@@ -22,6 +23,14 @@ export interface AuthenticatedRequest extends Request {
   userAgent: string;
 }
 
+// Test accounts borrow a real user's id, so their tour status is kept in memory
+// instead of being written to that user's record.
+const mockToursCompleted = new Map<string, Date>();
+
+export const completeMockTour = (token: string, completedAt: Date) => {
+  mockToursCompleted.set(token, completedAt);
+};
+
 export const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -34,11 +43,12 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
   // Development Mock Token Bypass
   // ==========================================
   if (
-    token === 'mock-super-admin-token' ||
-    token === 'mock-org-admin-token' ||
-    token === 'mock-manager-token' ||
-    token === 'mock-trainer-token' ||
-    token === 'mock-learner-token'
+    testLoginsEnabled &&
+    (token === 'mock-super-admin-token' ||
+      token === 'mock-org-admin-token' ||
+      token === 'mock-manager-token' ||
+      token === 'mock-trainer-token' ||
+      token === 'mock-learner-token')
   ) {
     let orgId = 'mock-org-id';
     let mockUserId = 'mock-user-id';
@@ -86,9 +96,11 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       email: email,
       full_name: fullName,
       session_version: 1,
+      tour_completed_at: mockToursCompleted.get(token) ?? null,
       organization: { status: 'ACTIVE' },
       user_roles: [{ role: { name: token.split('-')[1] + (token.includes('admin') ? '_admin' : '') } }]
     };
+    authReq.mockToken = token;
     authReq.organizationId = orgId;
     authReq.organizationStatus = 'ACTIVE';
     authReq.permissions = permissions;
@@ -162,6 +174,7 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       status: session.user.status,
       email: session.user.email,
       full_name: session.user.full_name,
+      tour_completed_at: session.user.tour_completed_at,
       role: primaryRole,
       user_roles: session.user.user_roles,
     };

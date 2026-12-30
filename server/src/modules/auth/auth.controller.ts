@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import { AuthenticatedRequest } from './auth.middleware';
+import { AuthenticatedRequest, completeMockTour } from './auth.middleware';
+import { AuthRepository } from './auth.repository';
 import { authService } from './auth.service';
 import { AuthSerializer } from './auth.serializer';
 import { logger } from '../../config/logger';
@@ -38,6 +39,25 @@ export class AuthController {
         }, 'Current user context retrieved')
       );
     } catch (error: any) {
+      res.status(500).json({ success: false, error: 'Internal server error', code: 'AUTH_INTERNAL_ERROR' });
+    }
+  }
+
+  /**
+   * Remember that the current user has finished or skipped the welcome tour.
+   */
+  static async completeTour(req: Request, res: Response) {
+    try {
+      const authReq = req as any;
+      const completedAt = new Date();
+      if (authReq.mockToken) {
+        completeMockTour(authReq.mockToken, completedAt);
+      } else {
+        await AuthRepository.markTourCompleted(authReq.user.id, completedAt);
+      }
+      res.status(200).json(AuthSerializer.success({ tour_completed_at: completedAt }, 'Tour completed.'));
+    } catch (error: any) {
+      logger.error('Complete Tour Error', error);
       res.status(500).json({ success: false, error: 'Internal server error', code: 'AUTH_INTERNAL_ERROR' });
     }
   }

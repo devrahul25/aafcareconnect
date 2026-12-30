@@ -82,7 +82,7 @@ apiClient.interceptors.response.use(
       
       // If we are using a mock token, do not attempt to refresh or logout
       // Let the component handle the mock data display instead.
-      if (accessToken && accessToken.startsWith('mock-')) {
+      if (import.meta.env.DEV && accessToken && accessToken.startsWith('mock-')) {
         return Promise.reject(error);
       }
 

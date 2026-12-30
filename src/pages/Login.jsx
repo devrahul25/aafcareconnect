@@ -42,8 +42,8 @@ export default function Login() {
     setLoading(true);
 
     try {
-      // MOCK INTERCEPT: Bypass Firebase and API entirely for these specific test accounts
-      if (email === "superadmin@eserve.org.uk" || email === "orgadmin@eserve.org.uk" || email === "manager@eserve.org.uk" || email === "trainer@eserve.org.uk" || email === "learner@eserve.org.uk") {
+      // Test accounts bypass Firebase. Local development only: production builds drop this block.
+      if (import.meta.env.DEV && (email === "superadmin@eserve.org.uk" || email === "orgadmin@eserve.org.uk" || email === "manager@eserve.org.uk" || email === "trainer@eserve.org.uk" || email === "learner@eserve.org.uk")) {
         let mockRole = "learner";
         let mockToken = "mock-learner-token";
         let fullName = "Foster Carer";
@@ -66,7 +66,7 @@ export default function Login() {
           fullName = "Course Trainer";
         }
         
-        login(mockToken, "mock-refresh-token", {
+        await login(mockToken, "mock-refresh-token", {
           email,
           full_name: fullName,
           role: mockRole,
@@ -80,7 +80,7 @@ export default function Login() {
       const idToken = await firebaseSignIn(email, password);
       const result = await authApi.login(idToken);
       const { access_token, refresh_token, user } = result.data;
-      login(access_token, refresh_token, user);
+      await login(access_token, refresh_token, user);
       navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.error || err.message || "Invalid email or password.");

@@ -13,6 +13,15 @@ async function startServer() {
     logger.warn('Failed to run startup schema check for courses.resources:', err);
   }
 
+  // Every user query selects this column, so logins would fail without it
+  try {
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "tour_completed_at" TIMESTAMP(3);`
+    );
+  } catch (err) {
+    logger.warn('Failed to run startup schema check for users.tour_completed_at:', err);
+  }
+
   const server = app.listen(env.PORT, () => {
     logger.info(`🚀 Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
   });

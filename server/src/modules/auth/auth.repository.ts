@@ -128,6 +128,14 @@ export class AuthRepository {
     });
   }
 
+  static async markTourCompleted(userId: string, completedAt: Date) {
+    return prisma.user.update({
+      where: { id: userId },
+      data: { tour_completed_at: completedAt },
+      select: { id: true },
+    });
+  }
+
   static async getActiveOTP(email: string) {
     return prisma.verificationToken.findFirst({
       where: {

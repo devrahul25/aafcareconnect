@@ -51,6 +51,7 @@ router.post('/resend-otp', resendLimiter, validate(resendOtpSchema), AuthControl
 
 // Session Endpoints
 router.get('/me', requireAuth, AuthController.me);
+router.post('/tour-complete', requireAuth, AuthController.completeTour);
 router.post('/refresh', refreshLimiter, validate(refreshSchema), AuthController.refresh);
 router.post('/logout', validate(logoutSchema), AuthController.logout);
 router.post('/logout-all', requireAuth, AuthController.logoutAll); // Enforces JWT validity + Session state

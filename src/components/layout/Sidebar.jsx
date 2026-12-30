@@ -165,7 +165,7 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
         {visibleItems.map(({ icon: Icon, label, path }) => {
           const active = location.pathname === path || location.pathname.startsWith(path + "/");
           return (
-            <Link key={path} to={path} title={collapsed ? label : undefined}
+            <Link key={path} to={path} data-tour={`nav:${path}`} title={collapsed ? label : undefined}
               className={`sidebar-item flex items-center h-9 rounded-lg px-2.5 gap-2.5 text-sm font-medium ${active ? "active" : ""}`}>
               <Icon size={16} className="flex-shrink-0" />
               {!collapsed && <span className="truncate">{label}</span>}

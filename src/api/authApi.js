@@ -60,6 +60,11 @@ export const authApi = {
   logoutAll: () => apiClient.post('/auth/logout-all').then((r) => r.data),
 
   /**
+   * Remember that the current user has finished or skipped the welcome tour.
+   */
+  completeTour: () => apiClient.post('/auth/tour-complete').then((r) => r.data),
+
+  /**
    * Send OTP to email for password reset.
    */
   forgotPassword: (email) =>

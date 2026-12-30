@@ -9,7 +9,7 @@ const DefaultFallback = () => (
   </div>
 );
 
-const Forbidden = () => (
+export const Forbidden = () => (
   <div className="flex flex-col items-center justify-center h-full p-8 text-center bg-slate-50 min-h-[50vh] rounded-xl border border-slate-200 m-8">
     <h2 className="text-3xl font-bold text-slate-900 mb-2">403 Forbidden</h2>
     <p className="text-slate-500 mb-6 max-w-md">

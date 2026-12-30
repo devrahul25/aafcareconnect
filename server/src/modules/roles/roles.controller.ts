@@ -1,12 +1,18 @@
 import { Request, Response } from 'express';
 import { RolesService } from './roles.service';
+import { isReservedRoleName, isSuperAdmin } from '../auth/super-admin.guard';
 
 export class RolesController {
   static async getRoles(req: Request, res: Response) {
     try {
-      const isSuperAdmin = req.user?.user_roles?.some((ur: any) => ur.role?.name === 'super_admin') || (req as any).user?.email === 'admin@demo.com';
-      const organization_id = (req.query.organization_id as string) || (isSuperAdmin ? undefined : (req.user?.organization_id || (req as any).organizationId));
-      const roles = await RolesService.getRoles(organization_id);
+      if (isSuperAdmin(req)) {
+        const roles = await RolesService.getRoles(req.query.organization_id as string | undefined);
+        return res.status(200).json({ success: true, data: roles });
+      }
+
+      // Everyone else sees their own organization's roles, without the one they can't assign
+      const ownRoles = await RolesService.getRoles(req.user.organization_id);
+      const roles = ownRoles.filter((role) => !isReservedRoleName(role.name));
       res.status(200).json({ success: true, data: roles });
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });

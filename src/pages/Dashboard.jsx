@@ -242,7 +242,7 @@ export default function Dashboard() {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div data-tour="dashboard-summary" className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="card p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-slate-500 leading-tight">Total Assigned</p>
@@ -373,7 +373,7 @@ export default function Dashboard() {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        <div data-tour="dashboard-summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           <div className="card p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-slate-500 leading-tight">Total Courses</p>
@@ -497,7 +497,7 @@ export default function Dashboard() {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        <div data-tour="dashboard-summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           <div className="card p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-slate-500 leading-tight">Assigned Learners</p>
@@ -657,7 +657,7 @@ export default function Dashboard() {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div data-tour="dashboard-summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           <div className="card p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-slate-500 leading-tight">Total Organisations</p>
@@ -788,7 +788,7 @@ export default function Dashboard() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
+      <div data-tour="dashboard-summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4">
         {kpis.map(({ label, value, icon: Icon, bg, delta, deltaLabel, trend }) => (
           <div key={label} className="card p-4 flex flex-col gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2">

@@ -2,13 +2,11 @@ import { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { coursesService } from './courses.service';
+import { isSuperAdmin } from '../auth/super-admin.guard';
 
 export const listCourses = asyncHandler(async (req: Request, res: Response) => {
-  const isSuperAdmin =
-    req.user?.user_roles?.some((ur: any) => ur.role?.name?.toLowerCase() === 'super_admin') ||
-    req.user?.email === 'admin@demo.com';
   const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;
-  const targetOrgId = isSuperAdmin && requestedOrgId ? requestedOrgId : req.organizationId!;
+  const targetOrgId = isSuperAdmin(req) && requestedOrgId ? requestedOrgId : req.organizationId!;
   const courses = await coursesService.getCourses(targetOrgId, req.query);
   sendResponse(res, 200, courses);
 });

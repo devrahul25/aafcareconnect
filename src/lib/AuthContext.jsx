@@ -59,6 +59,17 @@ function mapPayloadToUser(payload) {
   };
 }
 
+/** Adds what only the server knows (live permissions, organisation, tour status) to a user. */
+function applyServerContext(userObj, { user: serverUser, permissions }) {
+  userObj.permissions = permissions || [];
+  if (serverUser) {
+    userObj.organization_id = serverUser.organization_id || serverUser.organisation_id || serverUser.organization?.id || userObj.organization_id;
+    userObj.full_name = serverUser.full_name || userObj.full_name;
+    userObj.id = serverUser.id || userObj.id;
+    userObj.tour_completed_at = serverUser.tour_completed_at;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Context
 // ---------------------------------------------------------------------------
@@ -82,8 +93,8 @@ export const AuthProvider = ({ children }) => {
         return;
       }
 
-      // Handle mock tokens
-      if (accessToken === 'mock-super-admin-token' || accessToken === 'mock-org-admin-token' || accessToken === 'mock-manager-token' || accessToken === 'mock-trainer-token' || accessToken === 'mock-learner-token') {
+      // Handle mock tokens (local development only)
+      if (import.meta.env.DEV && (accessToken === 'mock-super-admin-token' || accessToken === 'mock-org-admin-token' || accessToken === 'mock-manager-token' || accessToken === 'mock-trainer-token' || accessToken === 'mock-learner-token')) {
         let email = 'learner@eserve.org.uk';
         let fullName = 'Foster Carer';
         let role = 'learner';
@@ -113,12 +124,7 @@ export const AuthProvider = ({ children }) => {
         try {
           const res = await apiClient.get('/auth/me');
           const realTimeUser = res.data.data;
-          userObj.permissions = realTimeUser.permissions || [];
-          if (realTimeUser.user) {
-            userObj.organization_id = realTimeUser.user.organization_id || realTimeUser.user.organisation_id || realTimeUser.user.organization?.id || userObj.organization_id;
-            userObj.full_name = realTimeUser.user.full_name || userObj.full_name;
-            userObj.id = realTimeUser.user.id || userObj.id;
-          }
+          applyServerContext(userObj, realTimeUser);
         } catch (e) {
           console.warn("Failed to fetch real-time user for mock token", e);
         }
@@ -140,12 +146,7 @@ export const AuthProvider = ({ children }) => {
             
             // Token is valid, set user with latest permissions
             const userObj = mapPayloadToUser(payload);
-            userObj.permissions = realTimeUser.permissions || [];
-            if (realTimeUser.user) {
-              userObj.organization_id = realTimeUser.user.organization_id || realTimeUser.user.organisation_id || realTimeUser.user.organization?.id || userObj.organization_id;
-              userObj.full_name = realTimeUser.user.full_name || userObj.full_name;
-              userObj.id = realTimeUser.user.id || userObj.id;
-            }
+            applyServerContext(userObj, realTimeUser);
             
             setUser(userObj);
             setIsAuthenticated(true);
@@ -171,12 +172,7 @@ export const AuthProvider = ({ children }) => {
               const res = await apiClient.get('/auth/me');
               const realTimeUser = res.data.data;
               const userObj = mapPayloadToUser(payload);
-              userObj.permissions = realTimeUser.permissions || [];
-              if (realTimeUser.user) {
-                userObj.organization_id = realTimeUser.user.organization_id || realTimeUser.user.organisation_id || realTimeUser.user.organization?.id || userObj.organization_id;
-                userObj.full_name = realTimeUser.user.full_name || userObj.full_name;
-                userObj.id = realTimeUser.user.id || userObj.id;
-              }
+              applyServerContext(userObj, realTimeUser);
               setUser(userObj);
             } catch (err) {
               setUser(mapPayloadToUser(payload)); // fallback
@@ -200,9 +196,10 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   // ---------------------------------------------------------------------------
-  // login — called by Login / Register / Social pages after they get tokens
+  // login — called by Login / Register / Social pages after they get tokens.
+  // Await it before navigating: it loads permissions, which the menu depends on.
   // ---------------------------------------------------------------------------
-  const login = useCallback((accessToken, refreshToken, userData = null) => {
+  const login = useCallback(async (accessToken, refreshToken, userData = null) => {
     tokenStorage.setTokens(accessToken, refreshToken);
     const payload = decodeJwtPayload(accessToken);
     let resolvedUser = null;
@@ -222,6 +219,15 @@ export const AuthProvider = ({ children }) => {
       };
     } else if (payload) {
       resolvedUser = mapPayloadToUser(payload);
+    }
+
+    if (resolvedUser) {
+      try {
+        const res = await apiClient.get('/auth/me');
+        applyServerContext(resolvedUser, res.data.data);
+      } catch (error) {
+        console.warn('Failed to load permissions after login', error);
+      }
     }
 
     setUser(resolvedUser);
@@ -262,6 +268,19 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setIsAuthenticated(false);
     window.location.href = '/login';
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // completeTour — remembers that this user has finished or skipped the tour
+  // ---------------------------------------------------------------------------
+  const completeTour = useCallback(async () => {
+    setUser((prev) => (prev ? { ...prev, tour_completed_at: new Date().toISOString() } : prev));
+    try {
+      await authApi.completeTour();
+    } catch (error) {
+      // Not worth interrupting the user: the tour simply shows again next login
+      console.warn('Failed to save tour status', error);
+    }
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -362,6 +381,7 @@ export const AuthProvider = ({ children }) => {
       login,
       logout,
       logoutAll,
+      completeTour,
       forceRefreshToken,
       hasRole,
       hasPermission,

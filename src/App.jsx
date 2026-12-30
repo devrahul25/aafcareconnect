@@ -113,7 +113,7 @@ const AuthenticatedApp = () => {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/learning-hub" element={<LearningHub />} />
           <Route path="/cpd-certificates" element={<CPDHub />} />
-          <Route path="/admin" element={<Administration />} />
+          <Route path="/admin" element={<PermissionRoute resource="admin" action="manage"><Administration /></PermissionRoute>} />
           <Route path="/pro-passport" element={<ProPassport />} />
           <Route path="/pro-passport/:memberId" element={<ProPassportMember />} />
           <Route path="/professional-passport" element={<ProfessionalPassport />} />
@@ -163,14 +163,14 @@ const AuthenticatedApp = () => {
           <Route path="/superadmin/organisations" element={<ProtectedRoute requiredLevel={5}><SAOrganisations /></ProtectedRoute>} />
           <Route path="/superadmin/organisations/create" element={<ProtectedRoute requiredLevel={5}><SACreateOrganisation /></ProtectedRoute>} />
           <Route path="/superadmin/organisations/:orgId/*" element={<ProtectedRoute requiredLevel={5}><SAOrganisationWorkspace /></ProtectedRoute>} />
-          <Route path="/superadmin/users" element={<SAPlatformUsers />} />
-          <Route path="/superadmin/course-library" element={<SACourseLibrary />} />
+          <Route path="/superadmin/users" element={<ProtectedRoute requiredLevel={5}><SAPlatformUsers /></ProtectedRoute>} />
+          <Route path="/superadmin/course-library" element={<ProtectedRoute requiredLevel={5}><SACourseLibrary /></ProtectedRoute>} />
           <Route path="/superadmin/course-builder/:courseId" element={<ProtectedRoute requiredLevel={5}><SACourseBuilderErrorBoundary><SACourseBuilder /></SACourseBuilderErrorBoundary></ProtectedRoute>} />
-          <Route path="/superadmin/subscriptions" element={<SASubscriptions />} />
-          <Route path="/superadmin/reports" element={<SAReportsAnalytics />} />
-          <Route path="/superadmin/audit-logs" element={<SAAuditLogs />} />
-          <Route path="/superadmin/settings" element={<SAPlatformSettings />} />
-          <Route path="/superadmin/notifications" element={<SANotifications />} />
+          <Route path="/superadmin/subscriptions" element={<ProtectedRoute requiredLevel={5}><SASubscriptions /></ProtectedRoute>} />
+          <Route path="/superadmin/reports" element={<ProtectedRoute requiredLevel={5}><SAReportsAnalytics /></ProtectedRoute>} />
+          <Route path="/superadmin/audit-logs" element={<ProtectedRoute requiredLevel={5}><SAAuditLogs /></ProtectedRoute>} />
+          <Route path="/superadmin/settings" element={<ProtectedRoute requiredLevel={5}><SAPlatformSettings /></ProtectedRoute>} />
+          <Route path="/superadmin/notifications" element={<ProtectedRoute requiredLevel={5}><SANotifications /></ProtectedRoute>} />
         </Route>
       </Route>
 

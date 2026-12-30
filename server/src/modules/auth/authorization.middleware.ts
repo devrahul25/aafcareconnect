@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from './auth.middleware';
 import { authorizationService } from './authorization.service';
+import { isSuperAdmin } from './super-admin.guard';
 
 /**
  * Middleware factory to enforce a specific permission.
@@ -26,5 +27,48 @@ export const requirePermission = (resource: string, action: string) => {
       console.error('Authorization Middleware Error:', error);
       return res.status(500).json({ success: false, error: 'Internal Server Error during authorization' });
     }
+  };
+};
+
+const forbid = (res: Response) =>
+  res.status(403).json({
+    success: false,
+    error: 'Forbidden: You do not have access to this resource',
+    code: 'AUTH_FORBIDDEN',
+  });
+
+/**
+ * Allow platform super admins only.
+ * MUST be registered after `requireAuth`.
+ */
+export const requireSuperAdmin = (req: Request, res: Response, next: NextFunction) => {
+  if (!isSuperAdmin(req)) return forbid(res);
+  next();
+};
+
+/**
+ * Allow super admins, or users whose own organization is the one in `req.params[param]`.
+ * `aliases` are values the handler itself resolves to the user's own organization.
+ * MUST be registered after `requireAuth`.
+ */
+export const requireOwnOrganization = (param: string, aliases: string[] = []) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const requested = req.params[param] as string;
+    const ownId = (req as any).user?.organization_id;
+    if (!isSuperAdmin(req) && !aliases.includes(requested) && requested !== ownId) return forbid(res);
+    next();
+  };
+};
+
+/**
+ * Drop body fields that only super admins may change.
+ * MUST be registered after `requireAuth`.
+ */
+export const superAdminOnlyFields = (...fields: string[]) => {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!isSuperAdmin(req) && req.body) {
+      for (const field of fields) delete req.body[field];
+    }
+    next();
   };
 };

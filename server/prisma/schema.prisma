@@ -199,6 +199,7 @@ model User {
   status           UserStatus @default(PENDING_APPROVAL)
   session_version  Int        @default(1)
   last_login_at    DateTime?
+  tour_completed_at DateTime?
   email_verified   Boolean    @default(false)
   approved_by      String?
   approved_at      DateTime?

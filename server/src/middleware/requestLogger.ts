@@ -17,7 +17,9 @@ export const requestLogger = morgan((tokens, req, res) => {
 
   const numericStatus = status ? parseInt(status, 10) : 0;
   if (numericStatus >= 400 && numericStatus < 600) {
-    console.error(`ERROR REQUEST BODY: ${JSON.stringify((req as any).body)}`);
+    // Field names only: values can include passwords, sign-in tokens and personal data
+    const fields = Object.keys((req as any).body || {}).slice(0, 30);
+    console.error(`ERROR REQUEST FIELDS: ${JSON.stringify(fields)}`);
   }
   return log;
 });

@@ -1,14 +1,20 @@
 import { Router } from 'express';
 import { getSuperAdminDashboard, getOrganizationDashboard, getManagerDashboard } from './dashboard.controller';
 import { requireAuth } from '../auth/auth.middleware';
+import { requireOwnOrganization, requireSuperAdmin } from '../auth/authorization.middleware';
 
 const router = Router();
 
 // Dashboard for Super Admin
-router.get('/superadmin', requireAuth, getSuperAdminDashboard);
+router.get('/superadmin', requireAuth, requireSuperAdmin, getSuperAdminDashboard);
 
 // Dashboard for Organization Workspace
-router.get('/organization/:orgId', requireAuth, getOrganizationDashboard);
+router.get(
+  '/organization/:orgId',
+  requireAuth,
+  requireOwnOrganization('orgId', ['current', 'null', 'undefined', 'default']),
+  getOrganizationDashboard
+);
 // Dashboard for Manager
 router.get('/manager', requireAuth, getManagerDashboard);
 

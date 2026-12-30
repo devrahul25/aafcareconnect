@@ -439,7 +439,7 @@ export const getManagerDashboard = async (req: Request, res: Response): Promise<
 
     // 5. Pending Reviews (Assignments created by this manager that need review)
     const pendingReviews = await prisma.staffLearnerAssignment.count({
-      where: { assigned_by: managerId } // Just a proxy metric for now
+      where: { assigned_by_id: managerId } // Just a proxy metric for now
     });
 
     // 6. Recent Team Activity
