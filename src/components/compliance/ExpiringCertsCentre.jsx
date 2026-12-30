@@ -50,9 +50,9 @@ export default function ExpiringCertsCentre({ certsData, onRefresh }) {
     setLoadingAction(`remind-${cert.id}`);
     try {
       await complianceApi.sendReminder({
-        certificateId: cert.id,
+        certificateId: cert.certificateId || undefined,
         userId: cert.userId,
-        message: `Statutory certificate reminder for ${cert.title}`
+        message: `Your ${cert.title} certificate needs renewing. Please sign in to renew your training.`
       });
       setReminded(s => new Set(s).add(cert.id));
       toast({
@@ -83,7 +83,7 @@ export default function ExpiringCertsCentre({ certsData, onRefresh }) {
     } catch (err) {
       toast({
         title: "Renewal Failed",
-        description: "Could not renew certificate at this moment.",
+        description: errorText(err),
         variant: "destructive"
       });
     } finally {
@@ -96,7 +96,7 @@ export default function ExpiringCertsCentre({ certsData, onRefresh }) {
     let sent = 0;
     try {
       for (const cert of expiringList) {
-        await complianceApi.sendReminder({ certificateId: cert.id });
+        await complianceApi.sendReminder({ certificateId: cert.certificateId || undefined, userId: cert.userId, message: `Your ${cert.title} certificate needs renewing. Please sign in to renew your training.` });
         sent += 1;
         setReminded(s => new Set(s).add(cert.id));
       }

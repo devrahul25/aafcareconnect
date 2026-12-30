@@ -1,336 +1,174 @@
-// @ts-nocheck
-import { useState, useEffect } from "react";
-import { useOutletContext } from "react-router-dom";
-import {
-  Award, Upload, Search, AlertTriangle, CheckCircle2,
-  Clock, Download, X, Send, TrendingUp, Shield,
-  Users, Sparkles, Bell, QrCode, Map
-} from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CheckCircle2, Clock, GraduationCap, Plus, ShieldCheck } from "lucide-react";
+import { complianceApi } from "@/api/complianceApi";
+import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { MonthlyBarsPanel } from "@/components/dashboard/Charts";
+import { BarList, Panel } from "@/components/dashboard/Panels";
+import { StatCard, StatGrid } from "@/components/dashboard/StatCard";
+import { CertificateTable } from "@/components/dashboard/TrainingReports";
 import PageHeader from "@/components/ui/PageHeader";
-import CertificateCard from "@/components/cpd/CertificateCard";
-import CertificateViewer from "@/components/cpd/CertificateViewer";
-import CPDTimeline from "@/components/cpd/CPDTimeline";
-import AICoachCPD from "@/components/cpd/AICoachCPD";
-import SkillsMatrix from "@/components/cpd/SkillsMatrix";
-import ProfessionalPassport from "@/components/cpd/ProfessionalPassport";
-import ManagerComplianceDashboard from "@/components/cpd/ManagerComplianceDashboard";
-import CertificateVerificationPortal from "@/components/cpd/CertificateVerificationPortal";
-import RenewalReminders from "@/components/cpd/RenewalReminders";
-import { CERTS, PEOPLE, CATS } from "@/lib/cpdData";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/use-toast";
+import { useAuth } from "@/lib/AuthContext";
+import { HINTS } from "@/lib/training";
+import { useDashboard } from "@/lib/useDashboard";
 
-// ─── Animated KPI Card ───────────────────────────────────────────────────────
-function AnimatedKpiCard({ title = undefined, value = undefined, sub = undefined, icon: Icon = undefined, bg = undefined, trend = undefined, trendUp = undefined }) {
-  const [displayed, setDisplayed] = useState(0);
-  const target = typeof value === "number" ? value : 0;
+const INPUT = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm";
+const today = () => new Date().toISOString().slice(0, 10);
 
-  useEffect(() => {
-    if (typeof value !== "number") return;
-    let start = 0;
-    const step = Math.ceil(target / 24);
-    const timer = setInterval(() => {
-      start = Math.min(start + step, target);
-      setDisplayed(start);
-      if (start >= target) clearInterval(timer);
-    }, 40);
-    return () => clearInterval(timer);
-  }, [target]);
-
+function Field({ label, hint, children }) {
   return (
-    <div className="card p-5 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
-      <div className="flex items-center justify-between mb-3">
-        <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center`}>
-          <Icon size={18} className="text-white" />
-        </div>
-        {trend && (
-          <span className={`text-[10px] font-bold rounded-full px-2 py-0.5 ${trendUp !== false ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}>
-            {trend}
-          </span>
-        )}
-      </div>
-      <p className="text-2xl font-heading font-bold text-slate-900">
-        {typeof value === "number" ? displayed : value}
-      </p>
-      <p className="text-xs font-semibold text-slate-600 mt-0.5">{title}</p>
-      {sub && <p className="text-[10px] text-slate-400 mt-0.5">{sub}</p>}
-    </div>
+    <label className="block text-sm font-semibold text-slate-800">
+      <span className="mb-1.5 block">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block font-normal text-slate-500">{hint}</span>}
+    </label>
   );
 }
 
-// ─── Upload Modal ────────────────────────────────────────────────────────────
-function UploadModal({ onClose }) {
-  const [step, setStep] = useState(1);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-fade-in">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h2 className="font-heading font-bold text-slate-900">Upload Certificate</h2>
-            <div className="flex items-center gap-1.5 mt-1.5">
-              {[1,2].map(s => <div key={s} className={`h-1.5 w-8 rounded-full transition-colors ${step >= s ? "bg-blue-600" : "bg-slate-200"}`} />)}
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 hover:bg-slate-200 transition-colors"><X size={15}/></button>
-        </div>
-        {step === 1 ? (
-          <div className="p-6 space-y-4">
-            <div>
-              <label className="field-label">Certificate Title *</label>
-              <input placeholder="e.g. Safeguarding Level 2" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"/>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="field-label">Person *</label>
-                <select className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700">
-                  <option value="">Select…</option>
-                  {PEOPLE.map(p => <option key={p}>{p}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="field-label">Category</label>
-                <select className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700">
-                  {CATS.filter(c => c !== "All").map(c => <option key={c}>{c}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="field-label">Provider *</label>
-                <input placeholder="Issuing organisation" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"/>
-              </div>
-              <div>
-                <label className="field-label">CPD Hours</label>
-                <input type="number" placeholder="0" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"/>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="field-label">Issue Date *</label>
-                <input type="date" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-              </div>
-              <div>
-                <label className="field-label">Expiry Date</label>
-                <input type="date" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
-              </div>
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button onClick={onClose} className="flex-1 h-9 text-sm font-semibold border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
-              <button onClick={() => setStep(2)} className="flex-1 h-9 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 transition-colors">Next: Upload File →</button>
-            </div>
-          </div>
-        ) : (
-          <div className="p-6 space-y-4">
-            <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center hover:border-blue-300 transition-colors cursor-pointer">
-              <Upload size={24} className="mx-auto text-slate-300 mb-2"/>
-              <p className="text-sm text-slate-500">Drop certificate file here</p>
-              <p className="text-xs text-slate-400 mt-1">or <span className="text-blue-600 font-semibold">browse files</span></p>
-              <p className="text-[10px] text-slate-300 mt-2">PDF, JPG, PNG · Max 10MB</p>
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => setStep(1)} className="flex-1 h-9 text-sm font-semibold border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 transition-colors">← Back</button>
-              <button onClick={onClose} className="flex-1 h-9 text-sm font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-500 transition-colors flex items-center justify-center gap-2">
-                <CheckCircle2 size={13}/> Save Certificate
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ─── Main Page ───────────────────────────────────────────────────────────────
-const TABS = [
-  { key: "certificates", label: "Certificates",       icon: Award          },
-  { key: "passport",     label: "Professional Passport", icon: Shield      },
-  { key: "timeline",     label: "CPD Timeline",       icon: TrendingUp     },
-  { key: "skills",       label: "Skills Matrix",      icon: Map            },
-  { key: "ai_coach",     label: "AI Coach",           icon: Sparkles       },
-  { key: "manager",      label: "Manager Analytics",  icon: Users          },
-  { key: "reminders",    label: "Renewals",           icon: Bell           },
-  { key: "verify",       label: "Verify",             icon: QrCode         },
-];
-
-export default function CPDHub() {
-  const { user } = /** @type {any} */ (useOutletContext() || {});
-  const [tab,        setTab]        = useState("certificates");
-  const [statusFil,  setStatusFil]  = useState("all");
-  const [personFil,  setPersonFil]  = useState("all");
-  const [catFil,     setCatFil]     = useState("All");
-  const [search,     setSearch]     = useState("");
-  const [viewMode,   setViewMode]   = useState("grid"); // grid | list
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [viewing,    setViewing]    = useState(null);
-
-  const valid      = CERTS.filter(c => c.status === "valid").length;
-  const expSoon    = CERTS.filter(c => c.status === "expiring_soon").length;
-  const expired    = CERTS.filter(c => c.status === "expired").length;
-  const totalHrs   = CERTS.reduce((s, c) => s + c.hours, 0);
-  const unverified = CERTS.filter(c => !c.verified).length;
-
-  const filtered = CERTS.filter(c => {
-    const ms  = c.title.toLowerCase().includes(search.toLowerCase()) || c.person.toLowerCase().includes(search.toLowerCase());
-    const mst = statusFil === "all" || c.status === statusFil;
-    const mp  = personFil === "all" || c.person === personFil;
-    const mc  = catFil === "All" || c.category === catFil;
-    return ms && mst && mp && mc;
+/** Records a certificate somebody earned outside the platform. */
+function AddCertificateDialog({ people, categories, onClose }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+  const save = useMutation({
+    mutationFn: (values) => complianceApi.createCertificate(values),
+    onSuccess: () => {
+      for (const key of ["dashboard", "users", "cpd-certificates"]) queryClient.invalidateQueries({ queryKey: [key] });
+      toast({ title: "Certificate added", description: "It now counts towards this person's CPD hours." });
+      onClose();
+    },
+    onError: (err) => {
+      const message = err.response?.data?.error;
+      setError((typeof message === "string" ? message : message?.message) || "The certificate was not saved. Please check your connection and try again.");
+    },
   });
 
+  const submit = (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    if (values.expiry_date && values.expiry_date <= values.issue_date) {
+      setError("The expiry date must be after the issue date.");
+      return;
+    }
+    setError("");
+    save.mutate({ ...values, title: values.title.trim(), provider: values.provider.trim(), expiry_date: values.expiry_date || null });
+  };
+
   return (
-    <div className="p-6 space-y-5 animate-fade-in max-w-[1400px] mx-auto">
-      {/* Platform sync banner */}
-      <div className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-50 to-violet-50 border border-blue-100 rounded-xl text-xs">
-        <span className="text-blue-600 font-bold">🔄 Auto Updated</span>
-        <span className="text-slate-500">Certificates, CPD hours and compliance scores update automatically when courses are completed in Learning Hub.</span>
-        <span className="ml-auto text-[10px] font-bold text-violet-600 flex-shrink-0">Synced with Passport & Compliance Hub</span>
-      </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto rounded-2xl bg-white sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Add a certificate</DialogTitle>
+          <DialogDescription>For training completed outside the platform. Certificates for courses here are added automatically.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Person">
+            <select name="user_id" required defaultValue="" className={INPUT}>
+              <option value="" disabled>Choose a person</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Certificate title"><input name="title" required maxLength={200} pattern=".*\S.*" className={INPUT} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Provider"><input name="provider" required maxLength={200} pattern=".*\S.*" className={INPUT} /></Field>
+            <Field label="Training area">
+              <input name="category" list="training-areas" maxLength={100} defaultValue="General" className={INPUT} />
+              <datalist id="training-areas">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+            </Field>
+            <Field label="Issue date"><input type="date" name="issue_date" required max={today()} defaultValue={today()} className={INPUT} /></Field>
+            <Field label="Expiry date" hint="Leave empty if it does not expire"><input type="date" name="expiry_date" className={INPUT} /></Field>
+          </div>
+          <Field label="CPD hours"><input type="number" name="cpd_hours" min="0" max="500" step="0.5" defaultValue="0" required className={INPUT} /></Field>
+          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">{error}</p>}
+          <div className="flex justify-end gap-3 pt-1">
+            <button type="button" onClick={onClose} className="h-11 rounded-xl border border-slate-200 px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="submit" disabled={save.isPending} className="h-11 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-blue-700 active:scale-[0.97] disabled:opacity-60">
+              {save.isPending ? "Saving…" : "Add certificate"}
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
+export default function CPDHub() {
+  const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [adding, setAdding] = useState(false);
+  const query = useDashboard("organization/current");
+  const d = query.data;
+  if (!d) return <DashboardShell query={query} />;
+
+  const status = params.get("status") || "";
+  const show = (s) => setParams(s ? { status: s } : {}, { replace: true });
+  const inDate = d.certificates.total - d.certificates.expired;
+
+  const hours = new Map();
+  for (const c of d.certificate_list) hours.set(c.category, (hours.get(c.category) || 0) + c.cpd_hours);
+  const totalHours = [...hours.values()].reduce((sum, h) => sum + h, 0);
+  const areas = [...hours.entries()].sort((a, b) => b[1] - a[1]);
+
+  return (
+    <DashboardShell query={query}>
       <PageHeader
-        title="Professional Development Centre"
-        subtitle="Enterprise CPD management, skills tracking and compliance analytics for Ofsted-regulated fostering agencies"
-        actions={
-          <div className="flex gap-2">
-            <button className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors">
-              <Download size={14}/> Export Report
-            </button>
-            <button onClick={() => setUploadOpen(true)} className="h-9 px-4 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 flex items-center gap-2 transition-colors">
-              <Upload size={14}/> Upload Certificate
-            </button>
-          </div>
-        }
-      />
-
-      {/* ── Animated KPI Dashboard ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <AnimatedKpiCard title="Valid Certificates"   value={valid}       sub="Active & compliant"          icon={CheckCircle2} bg="bg-emerald-600" trend="+2 this month" trendUp />
-        <AnimatedKpiCard title="Expiring Soon"        value={expSoon}     sub="Within 90 days"              icon={Clock}        bg="bg-amber-500" />
-        <AnimatedKpiCard title="Expired"              value={expired}     sub="Renewal required"            icon={AlertTriangle} bg="bg-red-600" />
-        <AnimatedKpiCard title="Total CPD Hours"      value={totalHrs}    sub="Across all learners"         icon={Award}        bg="bg-indigo-600" trend="+18h" trendUp />
-      </div>
-
-      {/* Action banners */}
-      <div className="space-y-2">
-        {expired > 0 && (
-          <div className="card border-l-4 border-l-red-500 bg-red-50/40 p-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <AlertTriangle size={16} className="text-red-600 flex-shrink-0"/>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{expired} certificates have expired — urgent renewal required</p>
-                <p className="text-xs text-slate-500 mt-0.5">These affect active compliance obligations and Ofsted registration status.</p>
-              </div>
-            </div>
-            <button onClick={() => { setTab("certificates"); setStatusFil("expired"); }} className="h-8 px-3 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-500 flex items-center gap-1.5 transition-colors flex-shrink-0">
-              View Expired
-            </button>
-          </div>
-        )}
-        {expSoon > 0 && (
-          <div className="card border-l-4 border-l-amber-400 bg-amber-50/40 p-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <Clock size={16} className="text-amber-600 flex-shrink-0"/>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{expSoon} certificates expiring within 90 days</p>
-                <p className="text-xs text-slate-500 mt-0.5">Remind learners now to prevent compliance gaps before inspection.</p>
-              </div>
-            </div>
-            <button onClick={() => setTab("reminders")} className="h-8 px-3 text-xs font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-400 flex items-center gap-1.5 transition-colors flex-shrink-0">
-              <Send size={12}/> Manage Reminders
-            </button>
-          </div>
-        )}
-        {unverified > 0 && (
-          <div className="card border-l-4 border-l-blue-500 bg-blue-50/30 p-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <Shield size={16} className="text-blue-600 flex-shrink-0"/>
-              <p className="text-sm font-semibold text-slate-900">{unverified} certificates awaiting manager verification</p>
-            </div>
-            <button className="h-8 px-3 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 flex items-center gap-1.5 transition-colors flex-shrink-0">
-              Verify Now
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* ── Tab Navigation ── */}
-      <div className="flex gap-0 border-b border-slate-200 overflow-x-auto">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors -mb-px whitespace-nowrap ${
-              tab === key ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}>
-            <Icon size={13} /> {label}
+        title="CPD & Certificates"
+        subtitle="Every certificate in your organisation and the learning hours behind it"
+        actions={hasPermission("certificates", "create") && (
+          <button type="button" onClick={() => setAdding(true)} className="flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-blue-700 active:scale-[0.97]">
+            <Plus size={16} /> Add certificate
           </button>
-        ))}
+        )}
+      />
+      <StatGrid>
+        <StatCard label="In date" value={inDate} note={`${d.certificates.total} in total`} icon={CheckCircle2} tone="green" to="/cpd-certificates" hint="Certificates that have not expired, including those running out soon." />
+        <StatCard label="Expiring soon" value={d.certificates.expiring} note="In the next 90 days" icon={Clock} tone={d.certificates.expiring ? "amber" : "slate"} to="/cpd-certificates?status=expiring" hint={HINTS.expiring} />
+        <StatCard label="Expired" value={d.certificates.expired} note="Need renewing" icon={AlertTriangle} tone={d.certificates.expired ? "red" : "slate"} to="/cpd-certificates?status=expired" hint={HINTS.expired} />
+        <StatCard label="CPD hours" value={d.cpd_hours} decimals={1} note="Everyone, all time" icon={GraduationCap} hint={HINTS.cpd} />
+      </StatGrid>
+
+      <CertificateTable certificates={d.certificate_list} exportName={`${d.organization.name} certificates`} status={status} onStatus={show} />
+
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
+        <MonthlyBarsPanel
+          title="Certificates running out"
+          subtitle="Next 6 months"
+          hint="How many certificates expire in each coming month, so you can plan renewals early."
+          data={d.expiry_timeline}
+          dataKey="expiring"
+          name="Certificates"
+          empty={{ title: "Nothing runs out soon", text: "No certificates expire in the next 6 months." }}
+          className="lg:col-span-2"
+        />
+        <Panel title="Check a certificate" subtitle="See whether a certificate number is genuine">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const code = String(new FormData(e.currentTarget).get("code")).trim();
+              if (code) navigate(`/verify/${encodeURIComponent(code)}`);
+            }}
+            className="space-y-3"
+          >
+            <Field label="Certificate number" hint="Printed at the bottom of the certificate"><input name="code" required placeholder="CERT-1A2B3C4D" className={INPUT} /></Field>
+            <button type="submit" className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50">
+              <ShieldCheck size={16} /> Check certificate
+            </button>
+          </form>
+        </Panel>
       </div>
 
-      {/* ── Certificates Tab ── */}
-      {tab === "certificates" && (
-        <div className="grid grid-cols-1 xl:grid-cols-4 gap-5 animate-fade-in">
-          {/* Filter sidebar */}
-          <div className="space-y-4">
-            <div className="card p-4 space-y-1.5">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Status</p>
-              {[["all","All Certificates",CERTS.length],["valid","Valid",valid],["expiring_soon","Expiring Soon",expSoon],["expired","Expired",expired]].map(([key,label,count]) => (
-                <button key={key} onClick={() => setStatusFil(key)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${statusFil === key ? "bg-blue-600 text-white" : "hover:bg-slate-50 text-slate-700"}`}>
-                  <span>{label}</span>
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${statusFil === key ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>{count}</span>
-                </button>
-              ))}
-            </div>
-            <div className="card p-4 space-y-1">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Person</p>
-              <button onClick={() => setPersonFil("all")} className={`w-full flex items-center px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${personFil === "all" ? "bg-blue-600 text-white" : "hover:bg-slate-50 text-slate-700"}`}>All People</button>
-              {PEOPLE.map(p => (
-                <button key={p} onClick={() => setPersonFil(p)}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${personFil === p ? "bg-blue-600 text-white" : "hover:bg-slate-50 text-slate-700"}`}>{p}</button>
-              ))}
-            </div>
-            <div className="card p-4 space-y-1">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Category</p>
-              {CATS.map(c => (
-                <button key={c} onClick={() => setCatFil(c)}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${catFil === c ? "bg-blue-600 text-white" : "hover:bg-slate-50 text-slate-700"}`}>{c}</button>
-              ))}
-            </div>
-          </div>
+      <Panel title="CPD hours by training area" subtitle="Hours recorded on certificates">
+        <BarList
+          limit={12}
+          items={areas.map(([label, h]) => ({ label, detail: `${Math.round(h * 10) / 10} hours`, percent: totalHours ? Math.round((h / totalHours) * 100) : 0 }))}
+          empty={{ title: "No hours recorded yet", text: "Hours appear here when people earn certificates." }}
+        />
+      </Panel>
 
-          {/* Certificate grid */}
-          <div className="xl:col-span-3 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="relative flex-1">
-                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search certificates or people…"
-                  className="w-full h-9 pl-9 pr-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400"/>
-              </div>
-              <span className="text-xs text-slate-400 font-medium whitespace-nowrap">{filtered.length} result{filtered.length !== 1 ? "s" : ""}</span>
-            </div>
-
-            {filtered.length === 0 ? (
-              <div className="card py-16 text-center text-slate-400">
-                <Award size={36} className="mx-auto mb-2 opacity-30"/>
-                <p className="text-sm">No certificates match your filters</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {filtered.map(cert => (
-                  <CertificateCard key={cert.id} cert={cert} onView={setViewing} />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {tab === "passport"  && <ProfessionalPassport userName={user?.full_name || "Emma Clarke"} />}
-      {tab === "timeline"  && <CPDTimeline />}
-      {tab === "skills"    && <SkillsMatrix />}
-      {tab === "ai_coach"  && <AICoachCPD />}
-      {tab === "manager"   && <ManagerComplianceDashboard />}
-      {tab === "reminders" && <RenewalReminders />}
-      {tab === "verify"    && <CertificateVerificationPortal />}
-
-      {uploadOpen && <UploadModal onClose={() => setUploadOpen(false)} />}
-      {viewing    && <CertificateViewer cert={viewing} onClose={() => setViewing(null)} />}
-    </div>
+      {adding && <AddCertificateDialog people={d.people_list} categories={areas.map(([label]) => label)} onClose={() => setAdding(false)} />}
+    </DashboardShell>
   );
 }

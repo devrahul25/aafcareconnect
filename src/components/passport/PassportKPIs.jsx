@@ -57,10 +57,10 @@ export default function PassportKPIs({ profile = {} }) {
       <AnimKpi
         icon={CheckCircle2}
         bg="bg-emerald-600"
-        label="Compliance Score"
+        label="Mandatory Training"
         value={profile?.complianceScore ?? 100}
         suffix="%"
-        sub="Live rating"
+        sub="In date"
       />
       <AnimKpi
         icon={TrendingUp}

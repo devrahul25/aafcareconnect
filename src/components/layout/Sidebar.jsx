@@ -2,11 +2,11 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import {
-  LayoutDashboard, BookOpen, Award, PenTool,
+  LayoutDashboard, BookOpen, Award,
   FileText, Shield, Users, Briefcase, Home, BarChart3,
   Settings, ChevronLeft, ChevronRight, LogOut, Lock,
   Building2, CreditCard, PieChart, History, Bell, Library,
-  TrendingUp, ShieldAlert
+  ShieldAlert, UsersRound, GraduationCap
 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
@@ -34,6 +34,7 @@ const SUPER_ADMIN_NAV_ITEMS = [
  */
 const ORG_NAV_ITEMS = [
   { icon: LayoutDashboard, label: "Dashboard",             path: "/dashboard" },
+  { icon: UsersRound,      label: "My Team",               path: "/team",                   isTeamOnly: true },
   { icon: Users,           label: "Learners",              path: "/orgadmin/learners",      requiredPermission: { resource: "learners", action: "read" } },
   { icon: Briefcase,       label: "Staff",                 path: "/orgadmin/staff",         requiredPermission: { resource: "users", action: "read" } },
   { icon: BookOpen,        label: "Courses",               path: "/orgadmin/courses",       requiredPermission: { resource: "courses", action: "read" } },
@@ -54,8 +55,10 @@ const ORG_NAV_ITEMS = [
  */
 const LEARNER_NAV_ITEMS = [
   { icon: LayoutDashboard, label: "Dashboard",     path: "/dashboard" },
-  { icon: Bell,            label: "Notifications", path: "/learner/notifications" },
   { icon: BookOpen,        label: "My Learning",   path: "/learner/learning" },
+  { icon: Award,           label: "Certificates",  path: "/learner/certificates" },
+  { icon: GraduationCap,   label: "CPD Record",    path: "/learner/cpd" },
+  { icon: Bell,            label: "Notifications", path: "/learner/notifications" },
 ];
 
 const COMING_SOON = [
@@ -65,7 +68,7 @@ const COMING_SOON = [
   { icon: BarChart3, label: "Analytics"       },
 ];
 
-export default function Sidebar({ user, collapsed, setCollapsed }) {
+export default function Sidebar({ user, collapsed, setCollapsed, menuOpen = false }) {
   const location = useLocation();
   const { logout, hasRole, hasPermission } = useAuth();
   const [confirmLandingOpen, setConfirmLandingOpen] = useState(false);
@@ -107,6 +110,11 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
           return hasPermission(item.requiredPermission.resource, item.requiredPermission.action);
         }
         
+        // Managers and trainers have learners assigned to them; admins see everyone in Reports
+        if (item.isTeamOnly) {
+          return hasRole("trainer") && !hasRole("org_admin");
+        }
+
         // If it's a learner-only item, only show it if they don't have manage rights (basic user)
         if (item.isLearnerOnly) {
            return !hasRole("manager") && !hasRole("org_admin") && !hasRole("trainer");
@@ -117,7 +125,9 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
       });
 
   return (
-    <aside className={`sidebar flex flex-col h-screen sticky top-0 flex-shrink-0 transition-all duration-200 ${collapsed ? "w-[60px]" : "w-[220px]"} z-30`}>
+    <aside className={`sidebar flex flex-col h-screen fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:z-30 flex-shrink-0 md:transition-all md:duration-200 max-md:w-[270px] ${collapsed ? "md:w-[60px]" : "md:w-[220px]"} ${
+      menuOpen ? "max-md:[transition:transform_.2s_ease-out]" : "max-md:invisible max-md:-translate-x-full max-md:[transition:transform_.2s_ease-in,visibility_0s_.2s]"
+    }`}>
       {/* Logo - click prompts to log out and visit landing page */}
       <button
         type="button"
@@ -166,7 +176,7 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
           const active = location.pathname === path || location.pathname.startsWith(path + "/");
           return (
             <Link key={path} to={path} data-tour={`nav:${path}`} title={collapsed ? label : undefined}
-              className={`sidebar-item flex items-center h-9 rounded-lg px-2.5 gap-2.5 text-sm font-medium ${active ? "active" : ""}`}>
+              className={`sidebar-item flex items-center h-9 max-md:h-11 rounded-lg px-2.5 gap-2.5 text-sm font-medium ${active ? "active" : ""}`}>
               <Icon size={16} className="flex-shrink-0" />
               {!collapsed && <span className="truncate">{label}</span>}
             </Link>
@@ -199,7 +209,7 @@ export default function Sidebar({ user, collapsed, setCollapsed }) {
 
       {/* Collapse toggle */}
       <button onClick={() => setCollapsed(!collapsed)}
-        className="absolute -right-3 top-[72px] w-6 h-6 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-slate-300 hover:text-white z-10 transition-colors">
+        className="hidden md:flex absolute -right-3 top-[72px] w-6 h-6 rounded-full bg-slate-700 border border-slate-600 items-center justify-center text-slate-300 hover:text-white z-10 transition-colors">
         {collapsed ? <ChevronRight size={11} /> : <ChevronLeft size={11} />}
       </button>
 

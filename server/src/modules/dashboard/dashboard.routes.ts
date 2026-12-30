@@ -1,22 +1,33 @@
 import { Router } from 'express';
-import { getSuperAdminDashboard, getOrganizationDashboard, getManagerDashboard } from './dashboard.controller';
+import {
+  getMyDashboard,
+  getOrganizationDashboard,
+  getSuperAdminDashboard,
+  getTeamDashboard,
+  listAuditLogs,
+  listSubscriptions,
+} from './dashboard.controller';
 import { requireAuth } from '../auth/auth.middleware';
-import { requireOwnOrganization, requireStaff, requireSuperAdmin } from '../auth/authorization.middleware';
+import { requireOwnOrganization, requirePermission, requireStaff, requireSuperAdmin } from '../auth/authorization.middleware';
 
 const router = Router();
+router.use(requireAuth);
 
-// Dashboard for Super Admin
-router.get('/superadmin', requireAuth, requireSuperAdmin, getSuperAdminDashboard);
+router.get('/superadmin', requireSuperAdmin, getSuperAdminDashboard);
+router.get('/subscriptions', requireSuperAdmin, listSubscriptions);
+router.get('/audit-logs', requirePermission('admin', 'manage'), listAuditLogs);
 
-// Dashboard for Organization Workspace
 router.get(
   '/organization/:orgId',
-  requireAuth,
   requireStaff,
   requireOwnOrganization('orgId', ['current', 'null', 'undefined', 'default']),
   getOrganizationDashboard
 );
-// Dashboard for Manager
-router.get('/manager', requireAuth, requireStaff, getManagerDashboard);
+
+// Managers and trainers: the learners assigned to them
+router.get('/team', requireStaff, getTeamDashboard);
+
+// Everyone: their own training
+router.get('/me', getMyDashboard);
 
 export const dashboardRoutes = router;

@@ -10,12 +10,8 @@ const RISK_CFG = {
   low:      { bg: "bg-blue-500",   light: "bg-blue-50",   border: "border-blue-200",   text: "text-blue-700",   icon: Info,          label: "Low Risk"  },
 };
 
-const HEAT_MAP = [
-  [5,3,1,0],[4,4,2,1],[2,3,3,2],[1,1,2,3]
-];
-const HEAT_LABELS_X = ["People","Process","Cert","Training"];
-const HEAT_LABELS_Y = ["Critical","High","Medium","Low"];
-const HEAT_COLOR = (v) => v >= 4 ? "bg-red-600 text-white" : v >= 3 ? "bg-amber-500 text-white" : v >= 2 ? "bg-yellow-400 text-slate-900" : v >= 1 ? "bg-emerald-200 text-emerald-900" : "bg-slate-100 text-slate-400";
+const LEVELS = ["critical", "high", "medium", "low"];
+const LEVEL_LABELS = { critical: "Expired", high: "14 days", medium: "45 days", low: "90 days" };
 
 const errorText = (err) => {
   const message = err?.response?.data?.error;
@@ -24,18 +20,19 @@ const errorText = (err) => {
 
 export default function RiskPanel({ riskItems, onRefresh }) {
   const [loadingItem, setLoadingItem] = useState(null);
-  const groups = ["critical","high","medium","low"];
+  const groups = LEVELS;
   const itemsList = riskItems || [];
+  const areas = [...new Set(itemsList.map(r => r.area))].sort();
 
   const handleAction = async (r, idx) => {
-    if (r.days < 0 && r.certificateId && !window.confirm(`Mark this certificate for ${r.person} as renewed for one year? Only do this once you have seen the new certificate.`)) return;
+    if (r.days <= 0 && r.certificateId && !window.confirm(`Mark this certificate for ${r.person} as renewed for one year? Only do this once you have seen the new certificate.`)) return;
     setLoadingItem(idx);
     try {
-      if (r.days < 0 && r.certificateId) {
+      if (r.days <= 0 && r.certificateId) {
         await complianceApi.renewCertificate({ certificateId: r.certificateId, renewalDays: 365 });
-        toast({ title: "Renewed", description: `Statutory certificate renewed for ${r.person}.` });
+        toast({ title: "Renewed", description: `Certificate renewed for ${r.person}.` });
       } else {
-        await complianceApi.sendReminder({ userId: r.userId, message: `Urgent risk item: ${r.issue}` });
+        await complianceApi.sendReminder({ userId: r.userId, message: `Your certificate needs attention: ${r.issue}. Please sign in to renew your training.` });
         toast({ title: "Reminder Sent", description: `Email sent to ${r.person}.` });
       }
       if (onRefresh) onRefresh();
@@ -51,6 +48,7 @@ export default function RiskPanel({ riskItems, onRefresh }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Risk items */}
         <div className="space-y-3">
+          {itemsList.length === 0 && <p className="card p-8 text-center text-sm text-slate-600">No certificates have expired or run out within 90 days.</p>}
           {groups.map(level => {
             const items = itemsList.filter(r => r.level === level);
             if (!items.length) return null;
@@ -77,7 +75,7 @@ export default function RiskPanel({ riskItems, onRefresh }) {
                       >
                         {loadingItem === `${level}-${i}` ? (
                           <Loader2 size={9} className="animate-spin" />
-                        ) : r.days < 0 ? (
+                        ) : r.days <= 0 && r.certificateId ? (
                           <><RefreshCw size={9} /> Renew</>
                         ) : (
                           <><Send size={9} /> Remind</>
@@ -91,46 +89,35 @@ export default function RiskPanel({ riskItems, onRefresh }) {
           })}
         </div>
 
-        {/* Heat map */}
-        <div className="card p-5">
-          <h3 className="text-sm font-bold text-slate-900 mb-1">Risk Heat Map</h3>
-          <p className="text-xs text-slate-400 mb-4">Risk distribution across domains and severity levels</p>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <th className="w-20" />
-                  {HEAT_LABELS_X.map(l => (
-                    <th key={l} className="text-[10px] font-bold text-slate-500 pb-2 text-center">{l}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {HEAT_MAP.map((row, ri) => (
-                  <tr key={ri}>
-                    <td className="text-[10px] font-bold text-slate-500 pr-2 py-1 whitespace-nowrap">{HEAT_LABELS_Y[ri]}</td>
-                    {row.map((val, ci) => (
-                      <td key={ci} className="p-1">
-                        <div className={`w-full aspect-square rounded-lg flex items-center justify-center text-sm font-bold ${HEAT_COLOR(val)} transition-all hover:scale-105`}>
-                          {val > 0 ? val : "·"}
-                        </div>
-                      </td>
-                    ))}
+        {/* Real counts by training area */}
+        <div className="card p-5 self-start">
+          <h3 className="text-sm font-bold text-slate-900 mb-1">Risks by training area</h3>
+          <p className="text-sm text-slate-500 mb-4">Certificates that have expired or run out within 14, 45 or 90 days</p>
+          {areas.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-500">Nothing to show.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-2 text-left font-medium">Training area</th>
+                    {LEVELS.map(l => <th key={l} className="whitespace-nowrap px-2 py-2 text-right font-medium">{LEVEL_LABELS[l]}</th>)}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {/* Legend */}
-          <div className="flex items-center gap-3 mt-4 flex-wrap">
-            <p className="text-[10px] font-bold text-slate-400 uppercase">Risk count:</p>
-            {[[0,"bg-slate-100","None"],[1,"bg-emerald-200","1"],[2,"bg-yellow-400","2"],[3,"bg-amber-500","3+"],[4,"bg-red-600","4+"]].map(([,bg,label]) => (
-              <div key={label} className="flex items-center gap-1 text-[10px] text-slate-500">
-                <div className={`w-3 h-3 rounded-sm ${bg}`} />
-                {label}
-              </div>
-            ))}
-          </div>
+                </thead>
+                <tbody>
+                  {areas.map(area => (
+                    <tr key={area} className="border-b border-slate-100 last:border-0">
+                      <td className="py-2.5 font-medium text-slate-900">{area}</td>
+                      {LEVELS.map(l => {
+                        const count = itemsList.filter(r => r.area === area && r.level === l).length;
+                        return <td key={l} className={`px-2 py-2.5 text-right tabular-nums ${count ? "font-semibold text-slate-900" : "text-slate-400"}`}>{count}</td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

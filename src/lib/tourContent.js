@@ -9,23 +9,23 @@
 const ROLE_INTROS = {
   super_admin: {
     welcome: "You manage the whole platform. This short tour shows where to set up organisations, users and courses.",
-    summary: "These cards show platform totals: organisations, active learners, revenue, compliance and subscriptions.",
+    summary: "These cards show platform totals: organisations, people, completions and renewals due. Tap “?” on a card to see what it means, or the card itself to open the list.",
   },
   org_admin: {
     welcome: "You manage your organisation. This short tour shows where to look after learners, staff, training and compliance.",
-    summary: "These cards show your organisation at a glance, including active learners, expiring certificates and high-risk staff.",
+    summary: "These cards show your organisation at a glance. Tap “?” on a card to see what it means, or the card itself to open the list of names.",
   },
   manager: {
     welcome: "You support a team of learners. This short tour shows where to follow their training and compliance.",
-    summary: "These cards cover your team: assigned learners, compliance, expiring certificates and pending reviews.",
+    summary: "These cards cover the learners assigned to you. Tap “?” on a card to see what it means, or the card itself to open the list.",
   },
   trainer: {
     welcome: "You help deliver training. This short tour shows where to find your courses and updates.",
-    summary: "These cards cover your training: courses, learners, completion and quiz scores.",
+    summary: "These cards cover the learners assigned to you. Tap “?” on a card to see what it means, or the card itself to open the list.",
   },
   learner: {
     welcome: "This is where you complete your training. This short tour shows where everything is.",
-    summary: "These cards show your progress: courses assigned, in progress and completed, plus your CPD hours.",
+    summary: "These cards show your progress. Tap “?” on a card to see what it means, or the card itself to open the list.",
   },
 };
 
@@ -41,11 +41,11 @@ const MENU_STEPS = {
   "/superadmin/organisations": ["Organisations", "Add organisations, edit their details and choose which courses they can use."],
   "/superadmin/users": ["Platform Users", "Find and manage every user account across all organisations."],
   "/superadmin/course-library": ["Course Library", "Create and edit the course templates that you assign to organisations."],
-  "/superadmin/subscriptions": ["Subscriptions", "See each organisation's plan, billing and limits."],
+  "/superadmin/subscriptions": ["Subscriptions", "See each organisation's plan, places in use and renewal date."],
   "/superadmin/reports": ["Reports & Analytics", "See platform-wide figures and growth."],
-  "/superadmin/audit-logs": ["Audit Logs", "See a record of activity across the platform."],
-  "/superadmin/notifications": ["Notifications", "Manage announcements for platform users."],
-  "/superadmin/settings": ["Platform Settings", "Configure how the platform works, including security and email templates."],
+  "/superadmin/audit-logs": ["Audit Logs", "See sign-ins and account events across the platform."],
+  "/superadmin/notifications": ["Notifications", "Announcements will be added here soon."],
+  "/superadmin/settings": ["Platform Settings", "Platform-wide settings will be added here soon."],
 
   // Organisation admin and staff
   "/orgadmin/learners": ["Learners", "Add learners, assign their training and check how they are doing."],
@@ -53,15 +53,20 @@ const MENU_STEPS = {
   "/orgadmin/courses": ["Courses", "See the courses available to your organisation and who is taking them."],
   "/cpd-certificates": ["CPD & Certificates", "Track certificates, CPD hours and upcoming renewals."],
   "/pro-passport": ["Pro Passport", "View each member's professional record, with their training and compliance in one place."],
-  "/compliance-hub": ["Compliance Hub", "Check mandatory training, expiring certificates, risks and Ofsted readiness."],
-  "/orgadmin/reports": ["Reports", "Review learner progress, course completions and compliance."],
-  "/admin": ["Administration", "Manage users, modules and alert settings for your organisation."],
+  "/compliance-hub": ["Compliance Hub", "Check mandatory training, expiring certificates, risks and your evidence for inspection."],
+  "/orgadmin/reports": ["Reports", "Review progress, completions and compliance, and export any list to Excel."],
+  "/admin": ["Administration", "See everyone in your organisation, invite staff and check the audit log."],
   "/orgadmin/settings": ["Organisation Settings", "Update your organisation's profile, logo and certificate branding."],
-  "/orgadmin/notifications": ["Notifications", "See alerts, learner activity and announcements."],
+  "/orgadmin/notifications": ["Notifications", "Messages and alerts will be added here soon."],
+
+  // Managers and trainers
+  "/team": ["My Team", "See the learners assigned to you, how they are doing and who needs help."],
 
   // Learner
-  "/learner/notifications": ["Notifications", "See new course assignments, due dates and achievements."],
-  "/learner/learning": ["My Learning", "Open your assigned courses, carry on where you left off and review completed ones."],
+  "/learner/notifications": ["Notifications", "Messages about your training will be added here soon."],
+  "/learner/learning": ["My Learning", "Open your assigned courses, carry on where you left off and renew expired ones."],
+  "/learner/certificates": ["Certificates", "View and download every certificate you have earned."],
+  "/learner/cpd": ["CPD Record", "See the learning hours you have earned, year by year."],
 };
 
 /**

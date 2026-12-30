@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
 import PageHeader from "@/components/ui/PageHeader";
-import { Clock, History, Download, Filter, FileText, Loader2 } from "lucide-react";
+import { Clock, History, Download, Filter, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
+import { exportCsv } from "@/lib/exportCsv";
 
 const BAR_COLORS = ["bg-emerald-500", "bg-blue-500", "bg-amber-500", "bg-violet-500"];
 
@@ -101,8 +102,7 @@ export default function CPDRecord() {
     [records]
   );
 
-  const targetHours = 40;
-  const pctComplete = Math.min(100, Math.round((totalHours / targetHours) * 100));
+  const yearHours = records.filter((r) => r.year === currentYear).reduce((sum, r) => sum + (Number(r.hours) || 0), 0);
 
   const categoryBreakdown = useMemo(() => {
     const map = {};
@@ -116,24 +116,14 @@ export default function CPDRecord() {
       .slice(0, 4);
   }, [records]);
 
-  const handleExport = () => {
-    const header = ["Activity Title", "Type", "Category", "Date Completed", "CPD Hours"];
-    const rows = filteredRecords.map((r) => [
-      `"${(r.title || "").replace(/"/g, '""')}"`,
-      `"${(r.type || "").replace(/"/g, '""')}"`,
-      `"${(r.category || "").replace(/"/g, '""')}"`,
-      `"${r.date}"`,
-      r.hours.toFixed(1),
-    ]);
-    const csv = [header.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `cpd-record-${filterYear.toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExport = () =>
+    exportCsv(`CPD record ${filterYear}`, [
+      { label: "Activity", value: (r) => r.title },
+      { label: "Type", value: (r) => r.type },
+      { label: "Training area", value: (r) => r.category },
+      { label: "Date completed", value: (r) => r.date },
+      { label: "CPD hours", value: (r) => r.hours },
+    ], filteredRecords);
 
   if (loadingEnrolments || loadingCerts) {
     return (
@@ -148,7 +138,7 @@ export default function CPDRecord() {
     <div className="p-6 space-y-6 animate-fade-in max-w-[1440px] mx-auto">
       <PageHeader
         title="CPD Record"
-        subtitle="Track your Continuing Professional Development hours and activities"
+        subtitle="Your continuing professional development: the learning hours you have earned"
         actions={
           <button
             onClick={handleExport}
@@ -172,8 +162,8 @@ export default function CPDRecord() {
             <span className="text-xl font-medium text-blue-200 ml-1">hrs</span>
           </div>
           <div className="mt-4 pt-4 border-t border-blue-500/30 flex justify-between text-sm">
-            <span className="text-blue-200">Target: {targetHours} hrs</span>
-            <span className="font-bold text-white">{pctComplete}% Complete</span>
+            <span className="text-blue-100">This year</span>
+            <span className="font-bold text-white">{yearHours.toFixed(1)} hrs</span>
           </div>
         </div>
 
@@ -238,7 +228,6 @@ export default function CPDRecord() {
                 <th className="px-4 py-3 font-medium">Category</th>
                 <th className="px-4 py-3 font-medium text-center">Date Completed</th>
                 <th className="px-4 py-3 font-medium text-center">CPD Hours</th>
-                <th className="px-4 py-3 font-medium text-right">Evidence</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -253,16 +242,11 @@ export default function CPDRecord() {
                   </td>
                   <td className="px-4 py-4 text-center text-slate-700">{h.date}</td>
                   <td className="px-4 py-4 text-center font-bold text-blue-600">+{h.hours.toFixed(1)}</td>
-                  <td className="px-4 py-4 text-right">
-                    <span className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 border border-emerald-200 rounded text-emerald-700 inline-flex items-center gap-1">
-                      <FileText size={12} /> Verified
-                    </span>
-                  </td>
                 </tr>
               ))}
               {filteredRecords.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
                     No CPD records found for the selected period.
                   </td>
                 </tr>

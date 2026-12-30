@@ -7,10 +7,10 @@ export default function DeptCompliance({ depts }) {
     <div className="card p-5">
       <div className="flex items-center gap-2 mb-4">
         <Users size={15} className="text-blue-600" />
-        <h3 className="text-sm font-bold text-slate-900">Workforce Compliance by Department</h3>
+        <h3 className="text-sm font-bold text-slate-900">Compliance by group</h3>
       </div>
       {data.length === 0 ? (
-        <p className="text-xs text-slate-400 py-4 text-center">No department records available.</p>
+        <p className="text-xs text-slate-400 py-4 text-center">No courses are assigned yet.</p>
       ) : (
         <div className="space-y-3">
           {data.map(dept => {
@@ -21,7 +21,7 @@ export default function DeptCompliance({ depts }) {
                   <div className="flex items-center gap-2">
                     <div className={`w-2 h-2 rounded-full ${dept.color}`} />
                     <span className="text-sm font-semibold text-slate-800">{dept.name}</span>
-                    <span className="text-[10px] text-slate-400">{dept.staff} staff</span>
+                    <span className="text-[10px] text-slate-400">{dept.staff} {dept.staff === 1 ? "person" : "people"}</span>
                   </div>
                   <span className={`text-sm font-bold ${dept.score >= 95 ? "text-emerald-600" : dept.score >= 80 ? "text-blue-600" : "text-amber-600"}`}>
                     {dept.score}%

@@ -1,5 +1,20 @@
 import { useState } from "react";
 import { Search, ChevronRight, Download } from "lucide-react";
+import { exportCsv } from "@/lib/exportCsv";
+import { formatPercent } from "@/lib/training";
+
+const EXPORT_COLUMNS = [
+  { label: "Name", value: (s) => s.name },
+  { label: "Email", value: (s) => s.email },
+  { label: "Role", value: (s) => s.role },
+  { label: "Compliance %", value: (s) => s.score },
+  { label: "Mandatory training %", value: (s) => s.mandatoryPct },
+  { label: "Certificates in date", value: (s) => s.validCerts },
+  { label: "Expiring within 90 days", value: (s) => s.expiring },
+  { label: "Expired", value: (s) => s.expired },
+  { label: "CPD hours", value: (s) => s.cpdHours },
+  { label: "Risk", value: (s) => s.riskLevel },
+];
 
 const RISK_CFG = {
   low:    { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", dot: "bg-emerald-500", label: "Low Risk"    },
@@ -8,6 +23,7 @@ const RISK_CFG = {
 };
 
 function ScorePill({ score }) {
+  if (score === null) return <span className="text-xs text-slate-500">No courses</span>;
   const color = score >= 90 ? "text-emerald-600 bg-emerald-50 border-emerald-200"
               : score >= 75 ? "text-amber-600 bg-amber-50 border-amber-200"
               : "text-red-600 bg-red-50 border-red-200";
@@ -25,8 +41,8 @@ export default function StaffMatrix({ staffList, onSelect }) {
     (s.name || '').toLowerCase().includes(search.toLowerCase()) &&
     (riskFilter === "all" || s.riskLevel === riskFilter)
   );
-  if (sort === "score_asc")  data = [...data].sort((a,b) => (a.score || 0) - (b.score || 0));
-  if (sort === "score_desc") data = [...data].sort((a,b) => (b.score || 0) - (a.score || 0));
+  if (sort === "score_asc")  data = [...data].sort((a,b) => (a.score ?? 101) - (b.score ?? 101));
+  if (sort === "score_desc") data = [...data].sort((a,b) => (b.score ?? -1) - (a.score ?? -1));
   if (sort === "name")       data = [...data].sort((a,b) => (a.name || '').localeCompare(b.name || ''));
 
   return (
@@ -52,7 +68,7 @@ export default function StaffMatrix({ staffList, onSelect }) {
           <option value="score_desc">Sort: Highest Score</option>
           <option value="name">Sort: Name A–Z</option>
         </select>
-        <button className="h-9 px-3 text-xs font-semibold border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 transition-colors">
+        <button type="button" disabled={data.length === 0} onClick={() => exportCsv("Compliance by person", EXPORT_COLUMNS, data)} className="h-9 px-3 text-xs disabled:opacity-50 font-semibold border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 transition-colors">
           <Download size={12} /> Export
         </button>
       </div>
@@ -89,9 +105,9 @@ export default function StaffMatrix({ staffList, onSelect }) {
                   <td className="px-4 py-3.5">
                     <div className="flex items-center gap-2">
                       <div className="w-20 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full ${s.mandatoryPct === 100 ? "bg-emerald-500" : s.mandatoryPct >= 80 ? "bg-amber-400" : "bg-red-500"}`} style={{ width: `${s.mandatoryPct}%` }} />
+                        <div className={`h-full rounded-full ${s.mandatoryPct === 100 ? "bg-emerald-500" : s.mandatoryPct >= 80 ? "bg-amber-400" : "bg-red-500"}`} style={{ width: `${s.mandatoryPct || 0}%` }} />
                       </div>
-                      <span className="text-xs font-semibold text-slate-600">{s.mandatoryPct}%</span>
+                      <span className="text-xs font-semibold text-slate-600">{formatPercent(s.mandatoryPct)}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3.5">

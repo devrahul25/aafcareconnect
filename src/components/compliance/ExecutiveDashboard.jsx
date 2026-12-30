@@ -1,17 +1,15 @@
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
+import { XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
 import { TrendingUp, Download, Shield, Users, Award, AlertTriangle } from "lucide-react";
 import { jsPDF } from "jspdf";
+import { CourseStatesPanel } from "@/components/dashboard/Panels";
+import { formatPercent, scoreText } from "@/lib/training";
 
-export default function ExecutiveDashboard({ kpis, staffList, orgName = "Shining Stars Fostering Agency" }) {
+export default function ExecutiveDashboard({ kpis, staffList, orgName = "your organisation" }) {
   const staff = staffList || [];
-  const currentScore = kpis?.agencyScore ?? 100;
+  const currentScore = kpis?.agencyScore ?? null;
   const highRisk = staff.filter(s => s.riskLevel === "high").length;
-  const fullyCompliant = staff.filter(s => s.score >= 90).length;
+  const fullyCompliant = kpis?.fullyCompliant ?? 0;
   const deptData = kpis?.deptCompliance && kpis.deptCompliance.length > 0 ? kpis.deptCompliance : [];
-
-  const trendData = [
-    { month: "Current", score: currentScore, target: 95 }
-  ];
 
   const handleReport = () => {
     const doc = new jsPDF({ unit: "mm", format: "a4" });
@@ -22,10 +20,9 @@ export default function ExecutiveDashboard({ kpis, staffList, orgName = "Shining
     doc.text(`Generated ${new Date().toLocaleDateString("en-GB")}  ·  ${orgName}`, 105, 35, { align:"center" });
     doc.setFillColor(255,255,255); doc.roundedRect(10, 58, 88, 45, 3,3,"F");
     doc.setTextColor(15,23,42); doc.setFont("helvetica","bold"); doc.setFontSize(28);
-    doc.text(`${currentScore}%`, 54, 78, { align:"center" });
+    doc.text(currentScore === null ? "No data" : `${currentScore}%`, 54, 78, { align:"center" });
     doc.setFontSize(9); doc.setFont("helvetica","normal"); doc.setTextColor(100,116,139);
     doc.text("Overall Compliance Score", 54, 86, { align:"center" });
-    doc.text("Compliant standing", 54, 94, { align:"center" });
     doc.setFillColor(255,255,255); doc.roundedRect(110, 58, 88, 45, 3,3,"F");
     doc.setTextColor(15,23,42); doc.setFont("helvetica","bold"); doc.setFontSize(28);
     doc.text(`${fullyCompliant}/${staff.length}`, 154, 78, { align:"center" });
@@ -54,10 +51,10 @@ export default function ExecutiveDashboard({ kpis, staffList, orgName = "Shining
       {/* KPI row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { icon: Shield,        bg: "bg-emerald-600", label: "Compliance Score",    value: `${currentScore}%`,  sub: "Current standing" },
+          { icon: Shield,        bg: "bg-emerald-600", label: "Compliance Score",    value: formatPercent(currentScore),  sub: "Assigned courses in date" },
           { icon: Users,         bg: "bg-blue-600",    label: "Fully Compliant",     value: fullyCompliant,      sub: `of ${staff.length} staff` },
           { icon: AlertTriangle, bg: "bg-red-600",     label: "High Risk Staff",     value: highRisk,            sub: highRisk === 0 ? "Zero high risk staff" : "Require immediate action" },
-          { icon: Award,         bg: "bg-indigo-600",  label: "Ofsted Readiness",    value: `${Math.min(100, currentScore)}%`, sub: "Inspection ready" },
+          { icon: Award,         bg: "bg-indigo-600",  label: "Renewals Due",        value: kpis?.renewalsDue ?? 0, sub: "Expired or within 60 days" },
         ].map(k => {
           const Icon = k.icon;
           return (
@@ -75,29 +72,15 @@ export default function ExecutiveDashboard({ kpis, staffList, orgName = "Shining
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Trend */}
-        <div className="card p-5">
-          <h3 className="text-sm font-bold text-slate-900 mb-1">Compliance Trend & Target</h3>
-          <p className="text-xs text-slate-400 mb-4">Current score vs 95% target</p>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={trendData}>
-              <CartesianGrid stroke="#f1f5f9" strokeDasharray="4 2" />
-              <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-              <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid #e2e8f0" }} />
-              <Line dataKey="score"    name="Score"    stroke="#2563eb" strokeWidth={2.5} dot={{ r: 4 }} />
-              <Line dataKey="target"   name="Target"   stroke="#10b981" strokeWidth={1.5} strokeDasharray="4 2" dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <CourseStatesPanel states={kpis.states} total={Object.values(kpis.states).reduce((sum, n) => sum + n, 0)} />
 
         {/* Dept bar chart */}
         <div className="card p-5">
-          <h3 className="text-sm font-bold text-slate-900 mb-1">Compliance by Department</h3>
-          <p className="text-xs text-slate-400 mb-4">Current scores across workforce groups</p>
+          <h3 className="text-sm font-bold text-slate-900 mb-1">Compliance by group</h3>
+          <p className="text-xs text-slate-400 mb-4">Assigned courses that are completed and in date</p>
           {deptData.length === 0 ? (
             <div className="h-[200px] flex items-center justify-center text-xs text-slate-400">
-              No department records available
+              No courses are assigned yet
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={200}>
@@ -105,11 +88,7 @@ export default function ExecutiveDashboard({ kpis, staffList, orgName = "Shining
                 <XAxis type="number" domain={[0,100]} tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} width={110} />
                 <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid #e2e8f0" }} formatter={v => [`${v}%`]} />
-                <Bar dataKey="score" name="Compliance %" radius={[0,4,4,0]}>
-                  {deptData.map((d, i) => (
-                    <rect key={i} fill={d.score >= 95 ? "#10b981" : d.score >= 85 ? "#3b82f6" : "#f59e0b"} />
-                  ))}
-                </Bar>
+                <Bar dataKey="score" name="Compliance" fill="#2563eb" radius={[0,4,4,0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -146,10 +125,10 @@ export default function ExecutiveDashboard({ kpis, staffList, orgName = "Shining
                 </td>
                 <td className="px-4 py-2.5 text-[11px] text-slate-500">{s.role}</td>
                 <td className="px-4 py-2.5">
-                  <span className={`text-xs font-bold ${s.score >= 90 ? "text-emerald-600" : s.score >= 75 ? "text-amber-600" : "text-red-600"}`}>{s.score}%</span>
+                  <span className={`text-xs font-bold ${scoreText(s.score)}`}>{formatPercent(s.score)}</span>
                 </td>
                 <td className="px-4 py-2.5 text-xs text-slate-600">{s.cpdHours}h</td>
-                <td className="px-4 py-2.5 text-xs text-slate-600">{s.mandatoryPct}%</td>
+                <td className="px-4 py-2.5 text-xs text-slate-600">{formatPercent(s.mandatoryPct)}</td>
                 <td className="px-4 py-2.5">
                   <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
                     s.riskLevel === "low" ? "bg-emerald-50 text-emerald-700" : s.riskLevel === "medium" ? "bg-amber-50 text-amber-700" : "bg-red-50 text-red-700"

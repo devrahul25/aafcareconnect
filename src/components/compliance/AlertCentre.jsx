@@ -37,7 +37,7 @@ export default function AlertCentre({ alertsList }) {
             <p className="text-xs text-slate-400">{unreadCount} unread alert{unreadCount !== 1 ? "s" : ""}</p>
           </div>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {[["all","All"],["critical","Critical"],["warning","Warnings"],["info","Info"],["unread","Unread"]].map(([k,l]) => (
             <button key={k} onClick={() => setFilter(k)}
               className={`h-8 px-3 text-xs font-semibold rounded-lg border transition-all ${filter === k ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-500 border-slate-200 hover:border-blue-300"}`}>

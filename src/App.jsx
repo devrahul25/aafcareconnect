@@ -14,7 +14,6 @@ import PermissionRoute from "@/components/PermissionRoute";
 import AppLayout from "@/components/layout/AppLayout";
 
 import Dashboard from "@/pages/Dashboard";
-import LearningHub from "@/pages/LearningHub";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import CPDHub from "@/pages/CPDHub";
 import CourseBuilder from "@/pages/CourseBuilder";
@@ -37,8 +36,6 @@ import { SACourseBuilderErrorBoundary } from "@/components/SACourseBuilderErrorB
 import SASubscriptions from "@/pages/superadmin/Subscriptions";
 import SAReportsAnalytics from "@/pages/superadmin/ReportsAnalytics";
 import SAAuditLogs from "@/pages/superadmin/AuditLogs";
-import SAPlatformSettings from "@/pages/superadmin/PlatformSettings";
-import SANotifications from "@/pages/superadmin/Notifications";
 
 // Org Admin Pages
 import OALearners from "@/pages/orgadmin/Learners";
@@ -47,36 +44,17 @@ import OAStaff from "@/pages/orgadmin/Staff";
 import OAStaffProfile from "@/pages/orgadmin/StaffProfile";
 import OAReports from "@/pages/orgadmin/Reports";
 import OAOrganisationSettings from "@/pages/orgadmin/OrganisationSettings";
-import OANotifications from "@/pages/orgadmin/Notifications";
 import OARolesPermissions from "@/pages/orgadmin/RolesPermissions";
 import OACourses from "@/pages/orgadmin/OACourses";
 
-// Manager Pages
-import MgrLearners from "./pages/manager/MyLearners";
-import MgrProgress from "./pages/manager/LearningProgress";
-import MgrAssignments from "./pages/manager/CourseAssignments";
-import MgrCompliance from "./pages/manager/ComplianceHub";
-import MgrCertificates from "./pages/manager/Certificates";
-import MgrDocuments from "./pages/manager/Documents";
-import MgrReports from "./pages/manager/Reports";
-import MgrNotifications from "./pages/manager/Notifications";
-
-// Trainer Pages
-import TrainerCourses from "./pages/trainer/MyCourses";
-import TrainerLessons from "./pages/trainer/Lessons";
-import TrainerQuizzes from "./pages/trainer/QuizzesAssessments";
-import TrainerAnalytics from "./pages/trainer/CourseAnalytics";
-import TrainerResources from "./pages/trainer/Resources";
-import TrainerDrafts from "./pages/trainer/DraftCourses";
-import TrainerPublished from "./pages/trainer/PublishedCourses";
-import TrainerNotifications from "./pages/trainer/Notifications";
+// Managers and trainers
+import Team from "@/pages/Team";
+import ComingSoon, { NotificationsComingSoon } from "@/components/ComingSoon";
 
 // Learner Pages
 import LearnerMyLearning from "./pages/learner/MyLearning";
-import LearnerAssessments from "./pages/learner/Assessments";
 import LearnerCertificates from "./pages/learner/Certificates";
 import LearnerCPDRecord from "./pages/learner/CPDRecord";
-import LearnerNotifications from "./pages/learner/Notifications";
 import LearnerMyProfile from "./pages/learner/MyProfile";
 
 // Auth & public pages
@@ -112,8 +90,8 @@ const AuthenticatedApp = () => {
         <Route path="/learning-hub/course/:courseId" element={<CoursePlayer />} />
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/learning-hub" element={<LearningHub />} />
-          <Route path="/cpd-certificates" element={<PermissionRoute resource="certificates" action="read"><CPDHub /></PermissionRoute>} />
+          <Route path="/learning-hub" element={<Navigate to="/learner/learning" replace />} />
+          <Route path="/cpd-certificates" element={<PermissionRoute resource="certificates" action="read" staffOnly><CPDHub /></PermissionRoute>} />
           <Route path="/admin" element={<PermissionRoute resource="admin" action="manage"><Administration /></PermissionRoute>} />
           <Route path="/pro-passport" element={<PermissionRoute resource="compliance" action="read" staffOnly><ProPassport /></PermissionRoute>} />
           <Route path="/pro-passport/:memberId" element={<PermissionRoute resource="compliance" action="read" staffOnly><ProPassportMember /></PermissionRoute>} />
@@ -130,34 +108,22 @@ const AuthenticatedApp = () => {
           <Route path="/orgadmin/reports" element={<PermissionRoute resource="reports" action="read"><OAReports /></PermissionRoute>} />
           <Route path="/orgadmin/settings" element={<PermissionRoute resource="organization" action="manage"><OAOrganisationSettings /></PermissionRoute>} />
           <Route path="/orgadmin/roles" element={<PermissionRoute resource="admin" action="manage"><OARolesPermissions /></PermissionRoute>} />
-          <Route path="/orgadmin/notifications" element={<PermissionRoute><OANotifications /></PermissionRoute>} />
+          <Route path="/orgadmin/notifications" element={<PermissionRoute><NotificationsComingSoon /></PermissionRoute>} />
 
-          {/* Manager / Supervisor Routes (Level 3+) */}
-          <Route path="/manager/learners" element={<ProtectedRoute requiredLevel={3}><MgrLearners /></ProtectedRoute>} />
-          <Route path="/manager/progress" element={<ProtectedRoute requiredLevel={3}><MgrProgress /></ProtectedRoute>} />
-          <Route path="/manager/assignments" element={<ProtectedRoute requiredLevel={3}><MgrAssignments /></ProtectedRoute>} />
-          <Route path="/manager/compliance" element={<ProtectedRoute requiredLevel={3}><MgrCompliance /></ProtectedRoute>} />
-          <Route path="/manager/certificates" element={<ProtectedRoute requiredLevel={3}><MgrCertificates /></ProtectedRoute>} />
-          <Route path="/manager/documents" element={<ProtectedRoute requiredLevel={3}><MgrDocuments /></ProtectedRoute>} />
-          <Route path="/manager/reports" element={<ProtectedRoute requiredLevel={3}><MgrReports /></ProtectedRoute>} />
-          <Route path="/manager/notifications" element={<ProtectedRoute requiredLevel={3}><MgrNotifications /></ProtectedRoute>} />
-
-          {/* Trainer Routes (Level 2+) */}
-          <Route path="/trainer/courses" element={<ProtectedRoute requiredLevel={2}><TrainerCourses /></ProtectedRoute>} />
-          <Route path="/trainer/lessons" element={<ProtectedRoute requiredLevel={2}><TrainerLessons /></ProtectedRoute>} />
-          <Route path="/trainer/quizzes" element={<ProtectedRoute requiredLevel={2}><TrainerQuizzes /></ProtectedRoute>} />
-          <Route path="/trainer/analytics" element={<ProtectedRoute requiredLevel={2}><TrainerAnalytics /></ProtectedRoute>} />
-          <Route path="/trainer/resources" element={<ProtectedRoute requiredLevel={2}><TrainerResources /></ProtectedRoute>} />
-          <Route path="/trainer/drafts" element={<ProtectedRoute requiredLevel={2}><TrainerDrafts /></ProtectedRoute>} />
-          <Route path="/trainer/published" element={<ProtectedRoute requiredLevel={2}><TrainerPublished /></ProtectedRoute>} />
-          <Route path="/trainer/notifications" element={<ProtectedRoute requiredLevel={2}><TrainerNotifications /></ProtectedRoute>} />
+          {/* Managers and trainers (Level 2+). Older addresses open the matching list. */}
+          <Route path="/team" element={<ProtectedRoute requiredLevel={2}><Team /></ProtectedRoute>} />
+          <Route path="/manager/certificates" element={<Navigate to="/team?tab=certificates" replace />} />
+          <Route path="/manager/learners" element={<Navigate to="/team?tab=people" replace />} />
+          <Route path="/manager/*" element={<Navigate to="/team" replace />} />
+          <Route path="/trainer/courses" element={<Navigate to="/team?tab=courses" replace />} />
+          <Route path="/trainer/*" element={<Navigate to="/team" replace />} />
 
           {/* Learner Routes (Level 1+) */}
           <Route path="/learner/learning" element={<ProtectedRoute requiredLevel={1}><LearnerMyLearning /></ProtectedRoute>} />
-          <Route path="/learner/assessments" element={<ProtectedRoute requiredLevel={1}><LearnerAssessments /></ProtectedRoute>} />
+          <Route path="/learner/assessments" element={<Navigate to="/learner/learning" replace />} />
           <Route path="/learner/certificates" element={<ProtectedRoute requiredLevel={1}><LearnerCertificates /></ProtectedRoute>} />
           <Route path="/learner/cpd" element={<ProtectedRoute requiredLevel={1}><LearnerCPDRecord /></ProtectedRoute>} />
-          <Route path="/learner/notifications" element={<ProtectedRoute requiredLevel={1}><LearnerNotifications /></ProtectedRoute>} />
+          <Route path="/learner/notifications" element={<ProtectedRoute requiredLevel={1}><NotificationsComingSoon /></ProtectedRoute>} />
           <Route path="/learner/profile" element={<ProtectedRoute requiredLevel={1}><LearnerMyProfile /></ProtectedRoute>} />
 
           {/* Super Admin Routes (Level 5) */}
@@ -170,8 +136,8 @@ const AuthenticatedApp = () => {
           <Route path="/superadmin/subscriptions" element={<ProtectedRoute requiredLevel={5}><SASubscriptions /></ProtectedRoute>} />
           <Route path="/superadmin/reports" element={<ProtectedRoute requiredLevel={5}><SAReportsAnalytics /></ProtectedRoute>} />
           <Route path="/superadmin/audit-logs" element={<ProtectedRoute requiredLevel={5}><SAAuditLogs /></ProtectedRoute>} />
-          <Route path="/superadmin/settings" element={<ProtectedRoute requiredLevel={5}><SAPlatformSettings /></ProtectedRoute>} />
-          <Route path="/superadmin/notifications" element={<ProtectedRoute requiredLevel={5}><SANotifications /></ProtectedRoute>} />
+          <Route path="/superadmin/settings" element={<ProtectedRoute requiredLevel={5}><ComingSoon title="Platform Settings" text="Platform-wide settings for sign-in, security and emails will be added here. Nothing needs setting up for now." /></ProtectedRoute>} />
+          <Route path="/superadmin/notifications" element={<ProtectedRoute requiredLevel={5}><NotificationsComingSoon /></ProtectedRoute>} />
         </Route>
       </Route>
 

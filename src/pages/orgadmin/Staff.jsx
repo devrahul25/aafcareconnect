@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiClient } from "@/api/apiClient";
 import toast from 'react-hot-toast';
+import { formatPercent } from "@/lib/training";
 import { useAuth } from "@/lib/AuthContext";
 import RolesPermissions from "./RolesPermissions";
 import InviteStaffWizard from "@/components/admin/InviteStaffWizard";
@@ -160,7 +161,7 @@ export default function Staff({ orgId }) {
                   </td>
                   <td className="px-4 py-3 text-slate-600">{s.email}</td>
                   <td className="px-4 py-3 text-center">
-                    <span className="font-semibold text-slate-400">{s.metrics?.complianceScore || 0}%</span>
+                    <span className="font-semibold text-slate-400">{formatPercent(s.metrics?.complianceScore)}</span>
                   </td>
                   <td className="px-4 py-3 text-center font-medium text-slate-600">{s._count?.assigned_learners || 0}</td>
                   <td className="px-4 py-3">

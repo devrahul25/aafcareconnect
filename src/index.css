@@ -49,6 +49,9 @@
   .card-hover { @apply hover:shadow-md hover:border-slate-300 transition-all duration-150; }
 
   /* Sidebar */
+  /* Spacing between page sections must not push full-screen pop-ups down */
+  [class*="space-y-"] > .fixed.inset-0 { margin: 0 !important; }
+
   .sidebar { background: rgb(var(--sidebar-bg)); }
   .sidebar-item {
     @apply text-slate-400 transition-all duration-150;

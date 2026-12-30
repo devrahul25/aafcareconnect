@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from "react";
-import { LogOut, ChevronDown, HelpCircle } from "lucide-react";
+import { LogOut, ChevronDown, HelpCircle, Menu } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
 
-export default function TopBar({ user, title, actions, onStartTour }) {
+export default function TopBar({ user, actions, onStartTour, menuOpen, menuButtonRef, onOpenMenu }) {
   const { logout } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
@@ -28,8 +28,18 @@ export default function TopBar({ user, title, actions, onStartTour }) {
   const organization = isSuperAdmin ? null : orgResponse?.data;
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-6 flex-shrink-0 sticky top-0 z-20">
+    <header className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-3 sm:px-6 flex-shrink-0 sticky top-0 z-20">
       <div className="flex items-center gap-3 flex-1 min-w-0">
+        <button
+          ref={menuButtonRef}
+          type="button"
+          onClick={onOpenMenu}
+          aria-expanded={menuOpen}
+          aria-label="Open menu"
+          className="flex h-11 items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 md:hidden"
+        >
+          <Menu size={20} /> Menu
+        </button>
       </div>
       <div className="flex items-center gap-2">
         {actions}

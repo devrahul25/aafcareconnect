@@ -29,7 +29,7 @@ function placeCard(rect, card) {
 /**
  * First-login tour. Mount it to start; `onClose` runs when it is finished or skipped.
  */
-export default function WelcomeTour({ user, onClose }) {
+export default function WelcomeTour({ user, onClose, onStep }) {
   // Read the menu from the page so the tour always matches what this user can see
   const [steps] = useState(() =>
     buildTourSteps(
@@ -45,6 +45,9 @@ export default function WelcomeTour({ user, onClose }) {
 
   const step = steps[index];
   const isLast = index === steps.length - 1;
+
+  useEffect(() => onStep?.(step.target), [onStep, step.target]);
+
   const goBack = () => setIndex((i) => Math.max(0, i - 1));
   const goNext = () => (isLast ? onClose() : setIndex((i) => i + 1));
 

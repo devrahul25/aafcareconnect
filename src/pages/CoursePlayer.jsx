@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
@@ -108,19 +108,33 @@ export default function CoursePlayer() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [panel, setPanel] = useState({ notes: "", learned: "", practice: "" });
 
+  const hasResumed = useRef(false);
+
+  // Set only when the certificate has expired: the work listed here has to be done again to renew it
+  const renewal = enrolmentData?.renewal || null;
+
   // Initialize completed lessons from backend data on load
   useEffect(() => {
     if (enrolmentData?.lesson_progress) {
+      const toRepeat = new Set(enrolmentData.renewal?.lesson_ids || []);
       const completedIds = enrolmentData.lesson_progress
-        .filter(p => p.status === 'COMPLETED')
+        .filter(p => p.status === 'COMPLETED' && !toRepeat.has(p.lesson_id))
         .map(p => p.lesson_id);
       setCompletedLessons(new Set(completedIds));
-      
-      if (enrolmentData.status === 'COMPLETED') {
-        setPassedCourse(true);
+      setPassedCourse(enrolmentData.status === 'COMPLETED' && !enrolmentData.renewal);
+
+      // Open where the learner left off, once. Finished courses open at the start.
+      const isFinished = enrolmentData.status === 'COMPLETED' && !enrolmentData.renewal;
+      if (!hasResumed.current && allLessons.length) {
+        hasResumed.current = true;
+        const next = allLessons.find((l) => !completedIds.includes(l.id)) || allLessons[allLessons.length - 1];
+        if (!isFinished && completedIds.length) {
+          setCurrentModuleIdx(next._mi);
+          setCurrentLessonIdx(next._li);
+        }
       }
     }
-  }, [enrolmentData]);
+  }, [enrolmentData, allLessons]);
 
   // 4. API Mutations for Progress
   const updateProgressMutation = useMutation({
@@ -138,6 +152,11 @@ export default function CoursePlayer() {
         variant: "destructive"
       });
     }
+  });
+
+  const saveQuizResultMutation = useMutation({
+    mutationFn: (data) => apiClient.post(`/course-enrolments/course/${courseId}/lesson-progress`, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   });
 
   const syncOverallProgressMutation = useMutation({
@@ -159,6 +178,7 @@ export default function CoursePlayer() {
       queryClient.invalidateQueries({ queryKey: ['learner-certificates'] });
       queryClient.invalidateQueries({ queryKey: ['cpd-certificates'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast({ title: "Congratulations!", description: "You have completed the course and earned your certificate." });
     },
     onError: (err) => {
@@ -367,6 +387,16 @@ export default function CoursePlayer() {
     else advanceToNextLesson();
   };
 
+  // Saved as soon as the last answer is in, so leaving the page never loses a result
+  const onQuizResult = (score, passed) => {
+    saveQuizResultMutation.mutate({
+      lesson_id: lesson.id,
+      lesson_type: lesson.type,
+      status: passed ? 'COMPLETED' : 'IN_PROGRESS',
+      quiz_score: score,
+    });
+  };
+
   // Right panel (notes / journal / resources) for every non-assessment lesson
   const showRightPanel = !showCertificate && lesson?.uiType !== "assessment";
 
@@ -413,7 +443,11 @@ export default function CoursePlayer() {
       return (
         <CardAssessment
           key={lesson.id}
-          attemptKey={enrolmentData?.id ? `${enrolmentData.id}:${lesson.id}` : null}
+          attemptKey={
+            enrolmentData?.id
+              ? [enrolmentData.id, lesson.id, renewal?.expired_on].filter(Boolean).join(":")
+              : null
+          }
           onInProgressChange={setQuizInProgress}
           questions={lesson.questions || []}
           passMark={lesson.pass_mark || transformedCourse.pass_mark || 80}
@@ -421,6 +455,7 @@ export default function CoursePlayer() {
           isFinalStep={wouldCompleteCourse}
           alreadyCompleted={isCurrentLessonCompleted}
           onPass={onPassAssessment}
+          onResult={onQuizResult}
           onContinue={() => {
             if (wouldCompleteCourse) {
               finishCourse();

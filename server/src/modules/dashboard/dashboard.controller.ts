@@ -1,471 +1,245 @@
 import { Request, Response } from 'express';
+import { AuditEventType, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { coursesRepository } from '../courses/courses.repository';
+import { asyncHandler } from '../../shared/utils/asyncHandler';
+import { sendResponse } from '../../shared/utils/response';
+import { AppError } from '../../shared/errors/AppError';
+import { AuthenticatedRequest } from '../auth/auth.middleware';
+import { authorizationService } from '../auth/authorization.service';
+import { isSuperAdmin } from '../auth/super-admin.guard';
+import { courseHours, loadTraining, monthlyGrowth, recentTraining, summariseTraining } from './training-metrics';
 
-export const getSuperAdminDashboard = async (req: Request, res: Response): Promise<void> => {
-  try {
-    // 1. Total Organizations
-    const totalOrganizations = await prisma.organization.count();
+const DAY = 24 * 60 * 60 * 1000;
+const RENEWAL_WINDOW_DAYS = 60;
 
-    // 2. Active Learners
-    // We count users who are ACTIVE and have a role named 'LEARNER' 
-    // or we just count all ACTIVE users as "Active Learners" if everyone is a learner on the platform.
-    // Given the schema structure (user_roles -> role), it's more accurate to join, but since we 
-    // might not have seed data mapping the exact 'LEARNER' role text, we will just count all users 
-    // that don't have superadmin/orgadmin roles, or broadly active users as requested for MVP.
-    const activeLearners = await prisma.user.count({
-      where: { status: 'ACTIVE' }
-    });
+const readMonths = (req: Request) => (Number(req.query.months) === 12 ? 12 : 6);
 
-    // 3. Monthly Revenue (£0 for MVP)
-    const monthlyRevenue = 0;
+const can = (req: Request, resource: string, action: string) =>
+  authorizationService.can(req as unknown as AuthenticatedRequest, resource, action);
 
-    // 4. Platform Compliance
-    // (RESOLVED + CLOSED) / Total
-    const totalCompliance = await prisma.complianceRecord.count();
-    const resolvedCompliance = await prisma.complianceRecord.count({
-      where: {
-        status: { in: ['RESOLVED', 'CLOSED'] }
-      }
-    });
-    const platformCompliance = totalCompliance === 0 ? 0 : Math.round((resolvedCompliance / totalCompliance) * 100);
+/** Platform-wide figures for super admins. */
+export const getSuperAdminDashboard = asyncHandler(async (req: Request, res: Response) => {
+  const months = readMonths(req);
+  const now = new Date();
 
-    // 5. Active Subscriptions
-    const activeSubscriptions = await prisma.subscription.count({
-      where: { status: 'ACTIVE' }
-    });
+  const [training, organizations, users, subscriptions] = await Promise.all([
+    loadTraining({}),
+    prisma.organization.findMany({
+      where: { deleted_at: null },
+      select: { id: true, name: true, status: true, created_at: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.user.findMany({
+      where: { deleted_at: null, organization: { deleted_at: null } },
+      select: { created_at: true, status: true },
+    }),
+    prisma.subscription.findMany({
+      where: { organization: { deleted_at: null } },
+      select: { status: true, renewal_date: true, organization: { select: { id: true, name: true } } },
+    }),
+  ]);
+  const { certificate_list: _certificates, needs_help: _needsHelp, ...summary } = summariseTraining(training, months);
 
-    // 6. User Growth (Last 6 Months)
-    const sixMonthsAgo = new Date();
-    // The day comes first: going back from the 31st would skip the shorter months
-    sixMonthsAgo.setDate(1);
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
-    sixMonthsAgo.setHours(0, 0, 0, 0);
+  const renewals = subscriptions
+    .filter((s) => s.status === 'ACTIVE' && s.renewal_date)
+    .map((s) => ({
+      organization_id: s.organization.id,
+      name: s.organization.name,
+      date: s.renewal_date!,
+      days_left: Math.ceil((s.renewal_date!.getTime() - now.getTime()) / DAY),
+    }))
+    .filter((r) => r.days_left <= RENEWAL_WINDOW_DAYS)
+    .sort((a, b) => a.days_left - b.days_left);
 
-    const users = await prisma.user.findMany({
-      where: { created_at: { gte: sixMonthsAgo } },
-      select: { created_at: true }
-    });
+  sendResponse(res, 200, {
+    ...summary,
+    organizations: {
+      total: organizations.length,
+      active: organizations.filter((o) => o.status !== 'SUSPENDED').length,
+      list: organizations.map((o) => {
+        const people = training.people.filter((p) => p.organization_id === o.id);
+        const assigned = people.reduce((sum, p) => sum + p.assigned, 0);
+        const current = people.reduce((sum, p) => sum + p.current, 0);
+        return {
+          id: o.id,
+          name: o.name,
+          status: o.status,
+          people: people.length,
+          assigned,
+          current,
+          percent: assigned ? Math.round((current / assigned) * 100) : null,
+          high_risk: people.filter((p) => p.status === 'high_risk').length,
+        };
+      }),
+    },
+    accounts: {
+      total: users.length,
+      pending: users.filter((u) => u.status === 'PENDING_APPROVAL').length,
+    },
+    subscriptions: { active: subscriptions.filter((s) => s.status === 'ACTIVE').length, renewals },
+    organization_growth: monthlyGrowth(organizations.map((o) => o.created_at), months, now),
+    user_growth: monthlyGrowth(users.map((u) => u.created_at), months, now),
+    recent_activity: recentTraining(training),
+  });
+});
 
-    // Group by month
-    const growthMap: Record<string, number> = {};
-    for (let i = 0; i < 6; i++) {
-      const d = new Date();
-      d.setDate(1);
-      d.setMonth(d.getMonth() - i);
-      const monthStr = d.toLocaleString('default', { month: 'short' });
-      growthMap[monthStr] = 0;
-    }
+/** One organisation's figures, for its own staff and for super admins. */
+export const getOrganizationDashboard = asyncHandler(async (req: Request, res: Response) => {
+  const requested = req.params.orgId as string;
+  const own = ['current', 'null', 'undefined', 'default'].includes(requested);
+  const orgId = own ? req.user!.organization_id : requested;
 
-    users.forEach(u => {
-      const monthStr = u.created_at.toLocaleString('default', { month: 'short' });
-      if (growthMap[monthStr] !== undefined) {
-        growthMap[monthStr]++;
-      }
-    });
-
-    // Reorder to chronological
-    const userGrowth = Object.entries(growthMap)
-      .reverse()
-      .map(([month, users]) => ({ month, users }));
-
-    // 7. Recent Activity (AuditLogs)
-    const recentActivity = await prisma.auditLog.findMany({
-      take: 5,
-      orderBy: { created_at: 'desc' },
-      include: { user: { select: { full_name: true, email: true } } }
-    });
-
-    res.status(200).json({
-      success: true,
-      data: {
-        totalOrganizations,
-        activeLearners,
-        monthlyRevenue,
-        platformCompliance,
-        activeSubscriptions,
-        userGrowth,
-        recentActivity
-      }
-    });
-  } catch (error: any) {
-    console.error('Super Admin Dashboard Error:', error);
-    res.status(500).json({ error: 'Failed to fetch dashboard metrics' });
-  }
-};
-
-export const getOrganizationDashboard = async (req: Request, res: Response): Promise<void> => {
-  try {
-    let orgId = req.params.orgId as string;
-    const authUser = (req as any).user;
-
-    if (!orgId || orgId === 'current' || orgId === 'null' || orgId === 'undefined' || orgId === 'default') {
-      orgId = authUser?.organization_id || authUser?.organization?.id;
-    }
-
-    if (!orgId) {
-      const firstOrg = await prisma.organization.findFirst();
-      if (firstOrg) {
-        orgId = firstOrg.id;
-      }
-    }
-
-    if (!orgId) {
-      res.status(404).json({ error: 'Organization not found' });
-      return;
-    }
-
-    const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(orgId, { publishedOnly: true });
-
-    const [organization, users, certificates, enrolments, auditLogs] = await Promise.all([
-      prisma.organization.findUnique({
+  const organization = orgId
+    ? await prisma.organization.findUnique({
         where: { id: orgId },
-        include: { subscriptions: { orderBy: { created_at: 'desc' }, take: 1 } }
-      }),
-      prisma.user.findMany({
-        where: { organization_id: orgId, status: 'ACTIVE' },
-        include: { user_roles: { include: { role: true } } }
-      }),
-      prisma.cPDCertificate.findMany({
-        where: { organization_id: orgId }
-      }),
-      prisma.courseEnrolment.findMany({
-        where: {
-          organization_id: orgId,
-          course: validCourseWhere,
-        },
-        include: { 
-          user: { select: { id: true, full_name: true, email: true } },
-          course: { select: { id: true, title: true, certificate_title: true, category: true, cpd_hours: true, duration_minutes: true } }
-        },
-        orderBy: { updated_at: 'desc' }
-      }),
-      prisma.auditLog.findMany({
-        where: { organization_id: orgId },
-        take: 10,
-        orderBy: { created_at: 'desc' },
-        include: { user: { select: { full_name: true, email: true } } }
+        include: { subscriptions: { orderBy: { created_at: 'desc' }, take: 1 } },
       })
-    ]);
+    : null;
+  if (!organization) throw new AppError('Organisation not found', 404, 'NOT_FOUND');
 
-    if (!organization) {
-      res.status(404).json({ error: 'Organization not found' });
-      return;
-    }
+  const training = await loadTraining({ organizationId: organization.id });
+  const { certificate_list, needs_help, ...summary } = summariseTraining(training, readMonths(req));
 
-    const activeLearners = users.filter(u => u.user_roles.some(ur => ur.role.name === 'learner')).length;
-    const activeStaff = users.filter(u => u.user_roles.some(ur => ['org_admin', 'manager', 'trainer'].includes(ur.role.name))).length;
-    const total = users.length;
+  // Totals are for all staff; details about named people need permission
+  const seesPeople =
+    isSuperAdmin(req) ||
+    (await can(req, 'reports', 'read')) ||
+    (await can(req, 'learners', 'read')) ||
+    (await can(req, 'certificates', 'read')) ||
+    (await can(req, 'compliance', 'read'));
 
-    let totalCpdHours = 0;
-    const now = new Date();
-    let expiring = 0;
-    let expired = 0;
+  sendResponse(res, 200, {
+    ...summary,
+    organization,
+    sees_people: seesPeople,
+    people_list: seesPeople ? training.people : [],
+    certificate_list: seesPeople ? certificate_list : [],
+    needs_help: seesPeople ? needs_help : [],
+    recent_activity: seesPeople ? recentTraining(training) : [],
+  });
+});
 
-    certificates.forEach(c => {
-      totalCpdHours += (Number(c.cpd_hours) || 0);
-      if (c.expiry_date) {
-        if (c.expiry_date < now || c.status === 'EXPIRED') {
-           expired++;
-        } else {
-           const daysToExpiry = (c.expiry_date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-           if (daysToExpiry <= 90 || c.status === 'EXPIRING_SOON') expiring++;
-        }
-      }
-    });
+/** Figures for the learners assigned to the signed-in manager or trainer. */
+export const getTeamDashboard = asyncHandler(async (req: Request, res: Response) => {
+  const assignments = await prisma.staffLearnerAssignment.findMany({
+    where: { staff_id: req.user!.id, organization_id: req.user!.organization_id! },
+    select: { learner_id: true },
+  });
+  const training = await loadTraining({
+    organizationId: req.user!.organization_id!,
+    userIds: assignments.map((a) => a.learner_id),
+  });
 
-    // Include CPD hours from completed courses that do not yet have a matching CPDCertificate
-    const certKeysByUser = new Set(
-      certificates.map(c => `${c.user_id}:${(c.title || '').trim().toLowerCase()}`)
-    );
-    enrolments.forEach(e => {
-      if (e.status !== 'COMPLETED' || !e.course) return;
-      const certTitleKey = `${e.user_id}:${(e.course.certificate_title || '').trim().toLowerCase()}`;
-      const courseTitleKey = `${e.user_id}:${(e.course.title || '').trim().toLowerCase()}`;
-      if (certKeysByUser.has(certTitleKey) || certKeysByUser.has(courseTitleKey)) return;
-      const hrs =
-        Number(e.course.cpd_hours) > 0
-          ? Number(e.course.cpd_hours)
-          : e.course.duration_minutes && e.course.duration_minutes > 0
-          ? Number((e.course.duration_minutes / 60).toFixed(1))
-          : 0;
-      totalCpdHours += hrs;
-    });
-    totalCpdHours = Number(totalCpdHours.toFixed(1));
+  sendResponse(res, 200, {
+    ...summariseTraining(training, readMonths(req)),
+    sees_people: true,
+    people_list: training.people,
+    recent_activity: recentTraining(training),
+  });
+});
 
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    
-    // Expiry Data Chart (next 4 months)
-    const expiryDataMap: { month: string; expiring: number; date: Date }[] = [];
-    for (let i = 0; i < 4; i++) {
-       const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-       expiryDataMap.push({
-         month: monthNames[d.getMonth()],
-         expiring: 0,
-         date: d
-       });
-    }
-    certificates.forEach(c => {
-      if (c.expiry_date && c.expiry_date >= now) {
-         const expDate = new Date(c.expiry_date);
-         expiryDataMap.forEach(item => {
-           if (expDate.getFullYear() === item.date.getFullYear() && expDate.getMonth() === item.date.getMonth()) {
-             item.expiring++;
-           }
-         });
-      }
-    });
-    const expiryData = expiryDataMap.map(({ month, expiring }) => ({ month, expiring }));
+/** The signed-in person's own training. */
+export const getMyDashboard = asyncHandler(async (req: Request, res: Response) => {
+  const training = await loadTraining({ organizationId: req.user!.organization_id!, userIds: [req.user!.id] });
+  const { compliance, states, cpd_hours, certificates, certificate_list, average_score } = summariseTraining(training);
 
-    // Trend Data Chart (last 6 months)
-    const trendDataMap: { month: string; assigned: number; completed: number; date: Date }[] = [];
-    for (let i = 5; i >= 0; i--) {
-       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-       trendDataMap.push({
-         month: monthNames[d.getMonth()],
-         assigned: 0,
-         completed: 0,
-         date: d
-       });
-    }
-    
-    enrolments.forEach(e => {
-       const eDate = new Date(e.enrolled_date || e.created_at);
-       const cDate = e.completed_date ? new Date(e.completed_date) : null;
+  sendResponse(res, 200, {
+    compliance,
+    states,
+    cpd_hours,
+    average_score,
+    certificates,
+    certificate_list,
+    courses: training.courses.map((c) => ({
+      id: c.id,
+      course_id: c.course.id,
+      title: c.course.title,
+      category: c.course.category,
+      thumbnail_url: c.course.thumbnail_url,
+      minutes: c.course.duration_minutes,
+      hours: courseHours(c.course),
+      state: c.state,
+      progress: c.progress,
+      score: c.score,
+      failed_score: c.failed_score,
+      assigned_at: c.assigned_at,
+      completed_at: c.completed_at,
+      expires_at: c.expires_at,
+      updated_at: c.updated_at,
+    })),
+  });
+});
 
-       trendDataMap.forEach(item => {
-         if (eDate.getFullYear() === item.date.getFullYear() && eDate.getMonth() === item.date.getMonth()) {
-           item.assigned++;
-         }
-         if (e.status === 'COMPLETED' && cDate && cDate.getFullYear() === item.date.getFullYear() && cDate.getMonth() === item.date.getMonth()) {
-           item.completed++;
-         }
-       });
-    });
-    const trendData = trendDataMap.map(({ month, assigned, completed }) => ({ month, assigned, completed }));
+/** Subscriptions with the number of places in use. */
+export const listSubscriptions = asyncHandler(async (_req: Request, res: Response) => {
+  const [subscriptions, training] = await Promise.all([
+    prisma.subscription.findMany({
+      where: { organization: { deleted_at: null } },
+      include: { organization: { select: { id: true, name: true } } },
+      orderBy: { organization: { name: 'asc' } },
+    }),
+    loadTraining({}),
+  ]);
 
-    // Compliance Data Chart (by Course Category)
-    const categoryStats: Record<string, { total: number, completed: number }> = {};
-    enrolments.forEach(e => {
-       const cat = e.course?.category || 'General';
-       if (!categoryStats[cat]) categoryStats[cat] = { total: 0, completed: 0 };
-       categoryStats[cat].total++;
-       if (e.status === 'COMPLETED') categoryStats[cat].completed++;
-    });
-    
-    let complianceData = Object.keys(categoryStats).map(label => {
-       const pct = Math.round((categoryStats[label].completed / categoryStats[label].total) * 100);
-       return { label, pct };
-    }).sort((a, b) => b.pct - a.pct).slice(0, 5);
+  sendResponse(
+    res,
+    200,
+    subscriptions.map((s) => {
+      const people = training.people.filter((p) => p.organization_id === s.organization_id);
+      return {
+        id: s.id,
+        organization_id: s.organization_id,
+        organization_name: s.organization.name,
+        plan: s.plan,
+        status: s.status,
+        billing_cycle: s.billing_cycle,
+        start_date: s.start_date,
+        renewal_date: s.renewal_date,
+        learners: people.filter((p) => !p.is_staff).length,
+        max_learners: s.max_learners,
+        staff: people.filter((p) => p.is_staff).length,
+        max_staff: s.max_staff,
+        storage_limit: s.storage_limit,
+      };
+    })
+  );
+});
 
-    if (complianceData.length === 0) {
-      const courses = await prisma.course.findMany({ select: { category: true } });
-      const uniqueCats = Array.from(new Set(courses.map(c => c.category).filter(Boolean)));
-      if (uniqueCats.length > 0) {
-        complianceData = uniqueCats.slice(0, 4).map(cat => ({ label: cat, pct: 0 }));
-      }
-    }
+/** Sign-in and account events. Organisations see their own; super admins see all of them. */
+export const listAuditLogs = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Math.trunc(Number(req.query.page)) || 1);
+  const limit = Math.min(1000, Math.max(1, Math.trunc(Number(req.query.limit)) || 25));
+  const search = String(req.query.search || '').trim();
+  const eventType = String(req.query.event_type || '');
+  const userId = String(req.query.user_id || '');
 
-    // Average compliance across all enrolments
-    const totalEnrolments = enrolments.length;
-    const completedEnrolments = enrolments.filter(e => e.status === 'COMPLETED').length;
-    const avgCompliance = totalEnrolments === 0 ? 0 : Math.round((completedEnrolments / totalEnrolments) * 100);
-
-    // Fully compliant & high risk calculation
-    let fullyCompliant = 0;
-    let highRisk = 0;
-    const learnerUsers = users.filter(u => u.user_roles.some(ur => ur.role.name === 'learner'));
-    
-    learnerUsers.forEach(u => {
-      const uEnrolments = enrolments.filter(e => e.user_id === u.id);
-      const uCerts = certificates.filter(c => c.user_id === u.id);
-      const hasExpired = uCerts.some(c => c.expiry_date && c.expiry_date < now);
-
-      if (uEnrolments.length > 0) {
-        const comp = uEnrolments.filter(e => e.status === 'COMPLETED').length;
-        const pct = comp / uEnrolments.length;
-        if (pct === 1 && !hasExpired) {
-          fullyCompliant++;
-        } else if (pct < 0.75 || hasExpired) {
-          highRisk++;
-        }
-      } else if (hasExpired) {
-        highRisk++;
-      }
-    });
-
-    // Recent Activity Feed
-    const activityList: any[] = [];
-
-    enrolments.slice(0, 10).forEach(e => {
-      const userName = e.user?.full_name || e.user?.email?.split('@')[0] || 'Learner';
-      const courseTitle = e.course?.title || 'Course';
-      if (e.status === 'COMPLETED') {
-        activityList.push({
-          id: `enrol-comp-${e.id}`,
-          name: userName,
-          action: 'completed',
-          item: courseTitle,
-          score: e.score !== null && e.score !== undefined ? `${e.score}%` : null,
-          type: 'completed',
-          created_at: e.completed_date || e.updated_at
-        });
-      } else if (e.status === 'IN_PROGRESS') {
-        activityList.push({
-          id: `enrol-prog-${e.id}`,
-          name: userName,
-          action: 'started',
-          item: courseTitle,
-          score: null,
-          type: 'progress',
-          created_at: e.updated_at
-        });
-      } else {
-        activityList.push({
-          id: `enrol-new-${e.id}`,
-          name: userName,
-          action: 'enrolled in',
-          item: courseTitle,
-          score: null,
-          type: 'enrolled',
-          created_at: e.enrolled_date || e.created_at
-        });
-      }
-    });
-
-    auditLogs.forEach(log => {
-      const userName = log.user?.full_name || log.user?.email?.split('@')[0] || 'User';
-      let action = 'performed';
-      let type = 'general';
-      const ev = (log.event_type || '').toLowerCase();
-      if (ev.includes('login')) {
-        action = 'logged in to';
-        type = 'login';
-      } else if (ev.includes('download') || ev.includes('certificate')) {
-        action = 'downloaded';
-        type = 'download';
-      } else if (ev.includes('user') || ev.includes('register')) {
-        action = 'added as';
-        type = 'user';
-      } else if (ev.includes('enrol')) {
-        action = 'enrolled in';
-        type = 'enrolled';
-      }
-      activityList.push({
-        id: `audit-${log.id}`,
-        name: userName,
-        action: action,
-        item: log.description || log.event_type || 'System Event',
-        score: null,
-        type: type,
-        created_at: log.created_at
-      });
-    });
-
-    activityList.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    const recentActivity = activityList.slice(0, 10);
-
-    res.status(200).json({
-      success: true,
-      data: {
-        organization,
-        activeLearners,
-        activeStaff,
-        total,
-        fullyCompliant,
-        expiring,
-        expired,
-        highRisk,
-        avgCompliance,
-        courseCompletions: completedEnrolments,
-        totalCpdHours,
-        trendData,
-        expiryData,
-        complianceData,
-        recentActivity
-      }
-    });
-  } catch (error: any) {
-    console.error('Organization Dashboard Error:', error);
-    res.status(500).json({ error: 'Failed to fetch organization metrics' });
+  const where: Prisma.AuditLogWhereInput = {};
+  if (!isSuperAdmin(req)) where.organization_id = req.user!.organization_id!;
+  else if (req.query.organization_id) where.organization_id = String(req.query.organization_id);
+  if (Object.keys(AuditEventType).includes(eventType)) where.event_type = eventType as AuditEventType;
+  if (userId) where.user_id = userId;
+  if (search) {
+    where.OR = [
+      { description: { contains: search, mode: 'insensitive' } },
+      { user: { full_name: { contains: search, mode: 'insensitive' } } },
+      { user: { email: { contains: search, mode: 'insensitive' } } },
+    ];
   }
-};
 
-export const getManagerDashboard = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const managerId = (req as any).user.id;
-
-    // 1. Assigned Learners Count
-    const assignedLearners = await prisma.staffLearnerAssignment.count({
-      where: { staff_id: managerId }
-    });
-
-    // Get the learner IDs to use for subsequent queries
-    const assignments = await prisma.staffLearnerAssignment.findMany({
-      where: { staff_id: managerId },
-      select: { learner_id: true }
-    });
-    const learnerIds = assignments.map(a => a.learner_id);
-
-    // 2. Team Compliance Score
-    let complianceScore = 0;
-    if (learnerIds.length > 0) {
-      const totalCompliance = await prisma.complianceRecord.count({
-        where: { carer_id: { in: learnerIds } }
-      });
-      const resolvedCompliance = await prisma.complianceRecord.count({
-        where: {
-          carer_id: { in: learnerIds },
-          status: { in: ['RESOLVED', 'CLOSED'] }
-        }
-      });
-      complianceScore = totalCompliance === 0 ? 0 : Math.round((resolvedCompliance / totalCompliance) * 100);
-    }
-
-    // 3. Certificates Expiring (next 30 days)
-    const thirtyDaysFromNow = new Date();
-    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
-    
-    const certificatesExpiring = learnerIds.length > 0 ? await prisma.cPDCertificate.count({
-      where: {
-        user_id: { in: learnerIds },
-        expiry_date: {
-          lte: thirtyDaysFromNow,
-          gte: new Date()
-        }
-      }
-    }) : 0;
-
-    // 4. High Risk Learners (compliance < 75%)
-    // For MVP, we will just use a hardcoded logic or mock it since computing it per user in one query is complex.
-    const highRiskLearners = 0; // Mocked for now
-
-    // 5. Pending Reviews (Assignments created by this manager that need review)
-    const pendingReviews = await prisma.staffLearnerAssignment.count({
-      where: { assigned_by_id: managerId } // Just a proxy metric for now
-    });
-
-    // 6. Recent Team Activity
-    const recentActivity = learnerIds.length > 0 ? await prisma.auditLog.findMany({
-      where: { user_id: { in: learnerIds } },
-      take: 5,
+  const [total, logs] = await Promise.all([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({
+      where,
+      skip: (page - 1) * limit,
+      take: limit,
       orderBy: { created_at: 'desc' },
-      include: { user: { select: { full_name: true, email: true } } }
-    }) : [];
+      select: {
+        id: true, event_type: true, description: true, ip_address: true, created_at: true,
+        user: { select: { full_name: true, email: true } },
+        organization: { select: { name: true } },
+      },
+    }),
+  ]);
 
-    res.status(200).json({
-      success: true,
-      data: {
-        assignedLearners,
-        complianceScore,
-        certificatesExpiring,
-        highRiskLearners,
-        pendingReviews,
-        recentActivity
-      }
-    });
-  } catch (error: any) {
-    console.error('Manager Dashboard Error:', error);
-    res.status(500).json({ error: 'Failed to fetch manager metrics' });
-  }
-};
+  sendResponse(res, 200, { total, page, pages: Math.max(1, Math.ceil(total / limit)), logs, event_types: Object.keys(AuditEventType) });
+});

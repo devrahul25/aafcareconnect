@@ -3,203 +3,99 @@ import { AppError } from '../../shared/errors/AppError';
 import { EmailService } from '../../shared/providers/email/email.service';
 import { Prisma, CertificateStatus } from '@prisma/client';
 import { coursesRepository } from '../courses/courses.repository';
+import { loadTraining, summariseTraining } from '../dashboard/training-metrics';
+
+const LEARNER_ROLES = ['learner', 'foster_carer', 'carer', 'user'];
 
 export class ComplianceRepository {
     /**
      * Compute comprehensive real-time compliance summary and metrics
      */
     async getSummary(organizationId: string) {
-        const now = new Date();
-        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
-
-        const [users, certificates, enrolments, complianceRecords] = await Promise.all([
-            prisma.user.findMany({
-                where: { organization_id: organizationId, status: 'ACTIVE' },
-                include: { user_roles: { include: { role: true } } },
-                orderBy: { full_name: 'asc' }
-            }),
-            prisma.cPDCertificate.findMany({
-                where: { organization_id: organizationId },
-                include: { user: { select: { id: true, full_name: true, email: true } } },
-                orderBy: { expiry_date: 'asc' }
-            }),
-            prisma.courseEnrolment.findMany({
-                where: {
-                    organization_id: organizationId,
-                    course: validCourseWhere,
-                },
-                include: {
-                    user: { select: { id: true, full_name: true, email: true } },
-                    course: { select: { id: true, title: true, category: true } }
-                }
-            }),
+        const [training, complianceRecords] = await Promise.all([
+            loadTraining({ organizationId }),
             prisma.complianceRecord.findMany({
                 where: { organization_id: organizationId },
                 orderBy: { created_at: 'desc' }
             })
         ]);
+        const { now, people } = training;
+        const summary = summariseTraining(training);
+        const names = new Map(people.map((p) => [p.id, p.name]));
 
-        // Calculate certificate expiry stats
-        let expiringCount = 0;
-        let overdueCount = 0;
-        let renewalsDueCount = 0;
-
-        certificates.forEach(c => {
-            if (!c.expiry_date) return;
-            const daysRemaining = Math.ceil((new Date(c.expiry_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-            if (daysRemaining <= 0 || c.status === CertificateStatus.EXPIRED) {
-                overdueCount++;
-                renewalsDueCount++;
-            } else if (daysRemaining <= 90) {
-                expiringCount++;
-                if (daysRemaining <= 60) renewalsDueCount++;
-            }
-        });
-
-        // Compute staff-level metrics
-        const staffMetrics = users.map(user => {
-            const userCerts = certificates.filter(c => c.user_id === user.id);
-            const userEnrolments = enrolments.filter(e => e.user_id === user.id);
-
-            const validCerts = userCerts.filter(c => {
-                if (!c.expiry_date) return true;
-                return new Date(c.expiry_date) > now && c.status !== CertificateStatus.EXPIRED;
-            }).length;
-
-            const userExpiring = userCerts.filter(c => {
-                if (!c.expiry_date) return false;
-                const days = Math.ceil((new Date(c.expiry_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-                return days > 0 && days <= 90;
-            }).length;
-
-            const userExpired = userCerts.filter(c => {
-                if (!c.expiry_date) return false;
-                return new Date(c.expiry_date) <= now || c.status === CertificateStatus.EXPIRED;
-            }).length;
-
-            const completedEnrolments = userEnrolments.filter(e => e.status === 'COMPLETED').length;
-            const mandatoryPct = userEnrolments.length > 0 
-                ? Math.round((completedEnrolments / userEnrolments.length) * 100)
-                : (userCerts.length > 0 ? Math.min(100, Math.round((validCerts / userCerts.length) * 100)) : 100);
-
-            // Dynamic score calculation
-            let score = 100;
-            const totalRequirements = userCerts.length + userEnrolments.length;
-            if (totalRequirements > 0) {
-                const passedRequirements = validCerts + completedEnrolments;
-                score = Math.round((passedRequirements / totalRequirements) * 100);
-                if (userExpired > 0) {
-                    score = Math.max(25, score - (userExpired * 25));
-                }
-            } else {
-                score = 100;
-            }
-            score = Math.min(100, Math.max(0, score));
-
-            const riskLevel = userExpired > 0 ? 'high' : (userExpiring > 0 || score < 80 ? 'medium' : 'low');
-
-            return {
-                id: user.id,
-                name: user.full_name || user.email,
-                score,
-                riskLevel,
-                validCerts,
-                userExpiring,
-                userExpired,
-                renewalsDue: userExpiring + userExpired,
-                mandatoryPct
-            };
-        });
-
-        const fullyCompliantCount = staffMetrics.filter(s => s.score >= 90 && s.riskLevel === 'low').length;
-        const highRiskCount = staffMetrics.filter(s => s.riskLevel === 'high').length;
-
-        // Overall Agency Score
-        const agencyScore = staffMetrics.length > 0
-            ? Math.round(staffMetrics.reduce((sum, s) => sum + s.score, 0) / staffMetrics.length)
-            : 100;
+        const overdueCount = summary.certificates.expired;
+        const renewalsDueCount =
+            overdueCount +
+            summary.certificate_list.filter((c) => c.status === 'expiring' && (c.days_left ?? 0) <= 60).length;
 
         // Department breakdown
-        const depts: Record<string, { name: string; staff: number; totalScore: number; color: string }> = {
-            managers: { name: 'Managers & Supervisors', staff: 0, totalScore: 0, color: 'bg-emerald-500' },
-            trainers: { name: 'Trainers & Assessors', staff: 0, totalScore: 0, color: 'bg-blue-500' },
-            learners: { name: 'Foster Carers & Learners', staff: 0, totalScore: 0, color: 'bg-indigo-500' },
-            general:  { name: 'Core Agency Staff', staff: 0, totalScore: 0, color: 'bg-amber-500' }
+        const depts: Record<string, { name: string; staff: number; assigned: number; current: number; color: string }> = {
+            managers: { name: 'Managers & Supervisors', staff: 0, assigned: 0, current: 0, color: 'bg-emerald-500' },
+            trainers: { name: 'Trainers & Assessors', staff: 0, assigned: 0, current: 0, color: 'bg-blue-500' },
+            learners: { name: 'Foster Carers & Learners', staff: 0, assigned: 0, current: 0, color: 'bg-indigo-500' },
+            general:  { name: 'Core Agency Staff', staff: 0, assigned: 0, current: 0, color: 'bg-amber-500' }
         };
 
-        users.forEach((u, i) => {
-            const roleName = u.user_roles[0]?.role?.name?.toLowerCase() || 'learner';
-            const s = staffMetrics[i];
-            let deptKey = 'learners';
+        people.forEach((p) => {
+            const roleName = p.role.toLowerCase().replace(/ /g, '_');
+            let deptKey = 'general';
             if (['org_admin', 'manager', 'super_admin'].includes(roleName)) deptKey = 'managers';
             else if (['trainer', 'assessor'].includes(roleName)) deptKey = 'trainers';
-            else if (roleName === 'learner') deptKey = 'learners';
-            else deptKey = 'general';
+            else if (LEARNER_ROLES.includes(roleName)) deptKey = 'learners';
 
             depts[deptKey].staff++;
-            depts[deptKey].totalScore += (s ? s.score : 100);
+            depts[deptKey].assigned += p.assigned;
+            depts[deptKey].current += p.current;
         });
 
         const deptCompliance = Object.values(depts)
-            .filter(d => d.staff > 0)
+            .filter(d => d.assigned > 0)
             .map(d => ({
                 name: d.name,
                 staff: d.staff,
-                score: Math.round(d.totalScore / d.staff),
+                score: Math.round((d.current / d.assigned) * 100),
                 color: d.color
             }));
 
         // Live Risk Summary items generated from real expired / expiring certs
-        const liveRisks = [];
-        certificates.forEach(c => {
-            if (!c.expiry_date) return;
-            const daysRemaining = Math.ceil((new Date(c.expiry_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-            if (daysRemaining <= 0) {
-                liveRisks.push({
-                    level: 'critical',
-                    dot: 'bg-red-600',
-                    text: 'text-red-700',
-                    label: `${c.user?.full_name || 'Staff'} — ${c.title} expired ${Math.abs(daysRemaining)} days ago. Placement compliance at risk.`
-                });
-            } else if (daysRemaining <= 14) {
-                liveRisks.push({
-                    level: 'high',
-                    dot: 'bg-red-500',
-                    text: 'text-red-600',
-                    label: `${c.user?.full_name || 'Staff'} — ${c.title} expires in ${daysRemaining} day${daysRemaining > 1 ? 's' : ''}. Urgent renewal required.`
-                });
-            } else if (daysRemaining <= 45) {
-                liveRisks.push({
-                    level: 'medium',
-                    dot: 'bg-amber-500',
-                    text: 'text-amber-700',
-                    label: `${c.user?.full_name || 'Staff'} — ${c.title} expires in ${daysRemaining} days.`
-                });
-            }
-        });
-
-        if (liveRisks.length === 0) {
-            liveRisks.push({
-                level: 'low',
-                dot: 'bg-emerald-500',
-                text: 'text-emerald-700',
-                label: 'All registered staff and certificates are in good standing with zero identified risks.'
-            });
-        }
+        const liveRisks = training.certificates.flatMap(c => {
+            if (!c.expiry_date) return [];
+            const days = Math.ceil((c.expiry_date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            if (days > 90) return [];
+            const person = names.get(c.user_id) || 'Unknown';
+            const issue =
+                days < 0 ? `expired ${-days} day${days === -1 ? '' : 's'} ago`
+                : days === 0 ? 'expires today'
+                : `expires in ${days} day${days === 1 ? '' : 's'}`;
+            const level = days <= 0 ? 'critical' : days <= 14 ? 'high' : days <= 45 ? 'medium' : 'low';
+            return [{
+                level,
+                person,
+                userId: c.user_id,
+                certificateId: c.recorded ? c.id : null,
+                area: c.category,
+                title: c.title,
+                issue: `${c.title} ${issue}`,
+                label: `${person}: ${c.title} ${issue}`,
+                days
+            }];
+        }).sort((a, b) => a.days - b.days);
 
         const unreadAlerts = overdueCount + complianceRecords.filter(r => r.status === 'OPEN').length;
 
         return {
-            agencyScore,
-            fullyCompliant: fullyCompliantCount,
-            totalStaff: users.length,
-            expiring: expiringCount,
+            agencyScore: summary.compliance.percent,
+            fullyCompliant: summary.people.compliant,
+            totalStaff: people.length,
+            expiring: summary.certificates.expiring,
             overdueCerts: overdueCount,
             renewalsDue: renewalsDueCount,
-            highRisk: highRiskCount,
+            highRisk: summary.people.high_risk,
             unreadAlerts,
             deptCompliance,
-            liveRisks: liveRisks.slice(0, 6)
+            liveRisks,
+            states: summary.states,
+            areas: summary.categories
         };
     }
 
@@ -207,90 +103,30 @@ export class ComplianceRepository {
      * Get real staff matrix with computed live compliance attributes
      */
     async getStaffMatrix(organizationId: string) {
-        const now = new Date();
         const colors = ['bg-blue-600', 'bg-indigo-600', 'bg-violet-600', 'bg-emerald-600', 'bg-rose-600', 'bg-amber-600', 'bg-cyan-600'];
+        const { now, people, certificates } = await loadTraining({ organizationId });
 
-        const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
-
-        const [users, certificates, enrolments] = await Promise.all([
-            prisma.user.findMany({
-                where: { organization_id: organizationId, status: 'ACTIVE' },
-                include: { user_roles: { include: { role: true } } },
-                orderBy: { full_name: 'asc' }
-            }),
-            prisma.cPDCertificate.findMany({
-                where: { organization_id: organizationId },
-                orderBy: { expiry_date: 'asc' }
-            }),
-            prisma.courseEnrolment.findMany({
-                where: {
-                    organization_id: organizationId,
-                    course: validCourseWhere,
-                },
-                include: { course: true }
-            })
-        ]);
-
-        return users.map((user, idx) => {
-            const userCerts = certificates.filter(c => c.user_id === user.id);
-            const userEnrolments = enrolments.filter(e => e.user_id === user.id);
-
-            const validCerts = userCerts.filter(c => {
-                if (!c.expiry_date) return true;
-                return new Date(c.expiry_date) > now && c.status !== CertificateStatus.EXPIRED;
-            }).length;
-
-            const expiring = userCerts.filter(c => {
-                if (!c.expiry_date) return false;
-                const days = Math.ceil((new Date(c.expiry_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-                return days > 0 && days <= 90;
-            }).length;
-
-            const expired = userCerts.filter(c => {
-                if (!c.expiry_date) return false;
-                return new Date(c.expiry_date) <= now || c.status === CertificateStatus.EXPIRED;
-            }).length;
-
-            const completedEnrolments = userEnrolments.filter(e => e.status === 'COMPLETED').length;
-            const mandatoryPct = userEnrolments.length > 0 
-                ? Math.round((completedEnrolments / userEnrolments.length) * 100)
-                : (userCerts.length > 0 ? Math.min(100, Math.round((validCerts / userCerts.length) * 100)) : 100);
-
-            let score = 100;
-            const totalItems = userCerts.length + userEnrolments.length;
-            if (totalItems > 0) {
-                const passedRequirements = validCerts + completedEnrolments;
-                score = Math.round((passedRequirements / totalItems) * 100);
-                if (expired > 0) {
-                    score = Math.max(25, score - (expired * 25));
-                }
-            } else {
-                score = 100;
-            }
-            score = Math.min(100, Math.max(0, score));
-
-            const riskLevel = expired > 0 ? 'high' : (expiring > 0 || score < 80 ? 'medium' : 'low');
-            const totalCpdHours = userCerts.reduce((acc, c) => acc + (c.cpd_hours || 0), 0);
-
-            const roleName = user.user_roles[0]?.role?.name || 'Foster Carer';
-            const formattedRole = roleName.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        return people.map((p, idx) => {
+            const userCerts = certificates.filter(c => c.user_id === p.id);
+            const riskLevel =
+                p.status === 'high_risk' ? 'high' : p.status === 'attention' || p.expiring_certificates > 0 ? 'medium' : 'low';
 
             return {
-                id: user.id,
-                name: user.full_name || user.email,
-                email: user.email,
-                role: formattedRole,
-                avatar: user.full_name ? user.full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : 'SC',
+                id: p.id,
+                name: p.name,
+                email: p.email,
+                role: p.role,
+                avatar: p.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
                 avatarColor: colors[idx % colors.length],
-                score,
+                score: p.compliance,
                 riskLevel,
-                validCerts,
-                expiring,
-                expired,
-                renewalsDue: expiring + expired,
-                mandatoryPct,
-                certs: userCerts.length,
-                cpdHours: totalCpdHours,
+                validCerts: p.certificates - p.expired_certificates,
+                expiring: p.expiring_certificates,
+                expired: p.expired_certificates,
+                renewalsDue: p.expiring_certificates + p.expired_certificates,
+                mandatoryPct: p.mandatory_percent,
+                certs: p.certificates,
+                cpdHours: p.cpd_hours,
                 certificates: userCerts.map(c => {
                     const daysRemaining = c.expiry_date 
                         ? Math.ceil((new Date(c.expiry_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
@@ -298,6 +134,7 @@ export class ComplianceRepository {
                     const status = daysRemaining <= 0 ? 'expired' : (daysRemaining <= 90 ? 'expiring_soon' : 'valid');
                     return {
                         id: c.id,
+                        recorded: c.recorded,
                         title: c.title,
                         provider: c.provider,
                         category: c.category,
@@ -315,40 +152,28 @@ export class ComplianceRepository {
      * Get expiring and expired certificates
      */
     async getExpiringCerts(organizationId: string) {
-        const now = new Date();
         const colors = ['bg-blue-600', 'bg-indigo-600', 'bg-violet-600', 'bg-emerald-600', 'bg-rose-600', 'bg-amber-600'];
+        const { certificate_list } = summariseTraining(await loadTraining({ organizationId }));
 
-        const certificates = await prisma.cPDCertificate.findMany({
-            where: { organization_id: organizationId },
-            include: { user: { select: { id: true, full_name: true, email: true } } },
-            orderBy: { expiry_date: 'asc' }
-        });
-
-        const mapped = certificates.map((c, i) => {
-            const daysRemaining = c.expiry_date
-                ? Math.ceil((new Date(c.expiry_date).getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
-                : 365;
-            const isExpired = daysRemaining <= 0 || c.status === CertificateStatus.EXPIRED;
-
-            return {
-                id: c.id,
-                title: c.title,
-                person: c.user?.full_name || c.user?.email || 'Staff Member',
-                userId: c.user_id,
-                avatar: c.user?.full_name ? c.user.full_name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : 'ST',
-                avatarColor: colors[i % colors.length],
-                provider: c.provider || 'Approved Training Provider',
-                category: c.category || 'Compliance',
-                expiry: c.expiry_date ? c.expiry_date.toISOString().split('T')[0] : '2026-12-31',
-                daysRemaining,
-                status: isExpired ? 'expired' : 'expiring',
-                reminderSent: false
-            };
-        });
+        const mapped = certificate_list.map((c, i) => ({
+            id: c.id,
+            // Null for a completed course that has no certificate record to renew by hand
+            certificateId: c.recorded ? c.id : null,
+            title: c.title,
+            person: c.name,
+            userId: c.user_id,
+            avatar: c.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
+            avatarColor: colors[i % colors.length],
+            provider: c.provider || 'Provider not recorded',
+            category: c.category,
+            expiry: c.expiry ? c.expiry.toISOString().split('T')[0] : null,
+            daysRemaining: c.days_left,
+            status: c.status
+        }));
 
         return {
-            expiring: mapped.filter(c => c.daysRemaining > 0 && c.daysRemaining <= 90),
-            expired: mapped.filter(c => c.daysRemaining <= 0)
+            expiring: mapped.filter(c => c.status === 'expiring'),
+            expired: mapped.filter(c => c.status === 'expired')
         };
     }
 
@@ -358,38 +183,25 @@ export class ComplianceRepository {
     async getMandatoryTraining(organizationId: string) {
         const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
 
-        const [users, courses, enrolments] = await Promise.all([
-            prisma.user.findMany({
-                where: { organization_id: organizationId, status: 'ACTIVE' },
-                select: { id: true }
-            }),
+        const [training, courses] = await Promise.all([
+            loadTraining({ organizationId }),
             prisma.course.findMany({
                 where: {
                     ...validCourseWhere,
                     mandatory: true
                 },
                 select: { id: true, title: true, category: true }
-            }),
-            prisma.courseEnrolment.findMany({
-                where: {
-                    organization_id: organizationId,
-                    course: validCourseWhere,
-                },
-                select: { course_id: true, user_id: true, status: true }
             })
         ]);
 
-        const totalStaff = users.length;
+        const totalStaff = training.people.length;
         if (totalStaff === 0 || courses.length === 0) {
             return [];
         }
 
         return courses.map(course => {
-            const courseEnrolments = enrolments.filter(e => e.course_id === course.id);
-            const completedStaff = new Set(
-                courseEnrolments.filter(e => e.status === 'COMPLETED').map(e => e.user_id)
-            );
-            const completedCount = completedStaff.size;
+            // An expired certificate means the training has to be done again
+            const completedCount = training.courses.filter(c => c.course.id === course.id && c.state === 'current').length;
             const overdueCount = Math.max(0, totalStaff - completedCount);
 
             const cat = (course.category || '').toLowerCase();
@@ -413,7 +225,7 @@ export class ComplianceRepository {
         const now = new Date();
         const [certificates, records] = await Promise.all([
             prisma.cPDCertificate.findMany({
-                where: { organization_id: organizationId },
+                where: { organization_id: organizationId, user: { status: 'ACTIVE', deleted_at: null } },
                 include: { user: { select: { id: true, full_name: true, email: true } } },
                 orderBy: { expiry_date: 'asc' }
             }),

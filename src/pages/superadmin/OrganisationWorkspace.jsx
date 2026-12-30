@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
 import { Building2, Users, BookOpen, CheckCircle2, Award, PieChart, CreditCard, Settings, ChevronLeft } from "lucide-react";
 
@@ -7,6 +7,8 @@ import OrgStaff from "../orgadmin/Staff";
 import OrgLearners from "../orgadmin/Learners";
 import OrgCourses from "../orgadmin/OACourses";
 import OrgSettings from "../orgadmin/OrganisationSettings";
+import TrainingReports from "@/components/dashboard/TrainingReports";
+import { formatDate } from "@/lib/training";
 import { apiClient } from "@/api/apiClient";
 
 const TABS = [
@@ -21,9 +23,34 @@ const TABS = [
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
+function SubscriptionDetails({ subscription, metrics }) {
+  if (!subscription) return <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600">This organisation has no subscription yet.</p>;
+  const words = (text) => text.charAt(0) + text.slice(1).toLowerCase().replace(/_/g, " ");
+  return (
+    <dl className="max-w-2xl divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white px-6 py-2 text-sm">
+      {[
+        ["Plan", words(subscription.plan)],
+        ["Status", words(subscription.status)],
+        ["Billing", words(subscription.billing_cycle)],
+        ["Learners", `${metrics.people.learners} of ${subscription.max_learners}`],
+        ["Staff", `${metrics.people.staff} of ${subscription.max_staff}`],
+        ["Started", formatDate(subscription.start_date)],
+        ["Renews", subscription.renewal_date ? formatDate(subscription.renewal_date) : "No date set"],
+      ].map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-6 py-3">
+          <dt className="text-slate-500">{label}</dt>
+          <dd className="font-medium text-slate-900">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export default function OrganisationWorkspace() {
   const { orgId } = useParams();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [params, setParams] = useSearchParams();
+  const activeTab = TABS.some((t) => t.id === params.get("tab")) ? params.get("tab") : "overview";
+  const setActiveTab = (tab) => setParams({ tab }, { replace: true });
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -52,41 +79,15 @@ export default function OrganisationWorkspace() {
 
     switch(activeTab) {
       case "overview":
-        return (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-slate-600">Active Learners</h3>
-                <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600"><Users size={16}/></div>
-              </div>
-              <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{metrics?.activeLearners || 0}</p>
-            </div>
-            
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-slate-600">Active Staff</h3>
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600"><Building2 size={16}/></div>
-              </div>
-              <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{metrics?.activeStaff || 0}</p>
-            </div>
-
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-slate-600">Compliance</h3>
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600"><CheckCircle2 size={16}/></div>
-              </div>
-              <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{metrics?.avgCompliance || 0}%</p>
-            </div>
-
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-slate-600">Course Completions</h3>
-                <div className="w-8 h-8 rounded-lg bg-violet-50 flex items-center justify-center text-violet-600"><BookOpen size={16}/></div>
-              </div>
-              <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{metrics?.courseCompletions || 0}</p>
-            </div>
-          </div>
-        );
+        return <TrainingReports key={orgId} source={`organization/${orgId}`} embedded only="overview" />;
+      case "compliance":
+        return <TrainingReports key={orgId} source={`organization/${orgId}`} embedded only="people" />;
+      case "certificates":
+        return <TrainingReports key={orgId} source={`organization/${orgId}`} embedded only="certificates" />;
+      case "reports":
+        return <TrainingReports key={orgId} source={`organization/${orgId}`} embedded />;
+      case "subscription":
+        return <SubscriptionDetails subscription={metrics?.organization?.subscriptions?.[0]} metrics={metrics} />;
       case "staff":
         return <OrgStaff orgId={orgId} />;
       case "learners":
@@ -96,13 +97,7 @@ export default function OrganisationWorkspace() {
       case "settings":
         return <OrgSettings orgId={orgId} />;
       default:
-        return (
-          <div className="p-12 flex flex-col items-center justify-center text-slate-500 bg-white rounded-xl border border-slate-200 shadow-sm mt-6">
-            <Building2 size={48} className="text-slate-300 mb-4" />
-            <h3 className="text-lg font-bold text-slate-900 mb-1">Not available here yet</h3>
-            <p className="text-sm">This section has not been built for the super admin workspace.</p>
-          </div>
-        );
+        return null;
     }
   };
 
@@ -114,7 +109,7 @@ export default function OrganisationWorkspace() {
         </Link>
         <PageHeader 
           title={orgName} 
-          subtitle="Super Admin Organisation Workspace"
+          subtitle="Everything about this organisation in one place"
           actions={
             <div className="flex items-center gap-2">
               <span className={`px-2.5 py-1 text-xs font-bold border rounded-md uppercase tracking-wider ${

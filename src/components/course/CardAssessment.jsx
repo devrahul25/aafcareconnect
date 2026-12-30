@@ -261,6 +261,7 @@ export default function CardAssessment({
   alreadyCompleted = false,
   attemptKey = null,
   onPass,
+  onResult,
   onContinue,
   onInProgressChange,
 }) {
@@ -270,7 +271,6 @@ export default function CardAssessment({
   const [randomised, setRandomised] = useState(() => saved?.questions || randomise(safeQuestions));
   const [results, setResults] = useState(() => saved?.results || []); // one boolean per submitted answer
   const [current, setCurrent] = useState(results.length);
-  const [retaking, setRetaking] = useState(() => Boolean(saved) && results.length < randomised.length);
   const done = randomised.length > 0 && current >= randomised.length;
 
   // The course player keeps the learner on the quiz between the first answer and the results
@@ -284,6 +284,12 @@ export default function CardAssessment({
     const next = [...results, isCorrect];
     setResults(next);
     writeAttempt(attemptKey, { signature, questions: randomised, results: next });
+
+    // The result is saved straight away, so staff can see who has passed and who needs help
+    if (next.length === randomised.length) {
+      const pct = Math.round((next.filter(Boolean).length / next.length) * 100);
+      onResult?.(pct, pct >= passMark);
+    }
   };
 
   const retry = () => {
@@ -291,10 +297,10 @@ export default function CardAssessment({
     setRandomised(randomise(safeQuestions));
     setResults([]);
     setCurrent(0);
-    setRetaking(true);
   };
 
-  if (alreadyCompleted && !retaking) {
+  // A passed quiz stays passed: it opens again only when an expired certificate has to be renewed
+  if (alreadyCompleted) {
     return (
       <div className="flex-1 overflow-y-auto bg-slate-50 p-4 sm:p-6">
         <div className="max-w-xl mx-auto">
@@ -307,13 +313,6 @@ export default function CardAssessment({
               You have completed this assessment for <span className="font-semibold text-slate-700">{courseTitle}</span>.
             </p>
             <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={retry}
-                className="flex-1 h-10 text-sm font-semibold bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-2 transition-colors"
-              >
-                <RotateCcw size={14} /> Retake Quiz
-              </button>
               <button
                 type="button"
                 onClick={() => (onContinue ? onContinue() : onPass && onPass(100))}

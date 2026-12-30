@@ -6,6 +6,7 @@ import { apiClient } from "@/api/apiClient";
 import UserDrawerEnhanced from "@/components/admin/UserDrawerEnhanced";
 import RequirePermission from "@/components/RequirePermission";
 import { useQuery } from "@tanstack/react-query";
+import { formatPercent, scoreText } from "@/lib/training";
 
 export default function Learners({ orgId }) {
   const [search, setSearch] = useState("");
@@ -35,7 +36,7 @@ export default function Learners({ orgId }) {
       ["Name", "Email", "Courses completed", "Courses assigned", "Compliance %", "Certificates", "CPD hours"],
       ...visibleLearners.map((l) => [
         l.full_name, l.email, l.metrics?.completedCourses || 0, l.metrics?.assignedCourses || 0,
-        l.metrics?.complianceScore || 0, l.metrics?.certificates || 0, l.metrics?.cpdHours || 0,
+        l.metrics?.complianceScore ?? "", l.metrics?.certificates || 0, l.metrics?.cpdHours || 0,
       ]),
     ];
     // A leading apostrophe stops spreadsheets running a name that starts like a formula
@@ -126,18 +127,14 @@ export default function Learners({ orgId }) {
                     <span className="text-slate-500">{l.metrics?.assignedCourses || 0}</span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                      (l.metrics?.complianceScore || 0) >= 90 ? "bg-emerald-100 text-emerald-700 border-emerald-200" :
-                      (l.metrics?.complianceScore || 0) >= 75 ? "bg-amber-100 text-amber-700 border-amber-200" :
-                      "bg-rose-100 text-rose-700 border-rose-200"
-                    }`}>
-                      {l.metrics?.complianceScore || 0}%
+                    <span className={`font-semibold ${scoreText(l.metrics?.complianceScore)}`}>
+                      {l.metrics?.assignedCourses ? formatPercent(l.metrics.complianceScore) : "No courses"}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-center text-slate-600 font-medium">{l.metrics?.certificates || 0}</td>
                   <td className="px-4 py-3 text-center text-slate-600 font-medium">{l.metrics?.cpdHours || 0}h</td>
                   <td className="px-4 py-3 text-slate-500 text-xs">
-                    {l.last_login_at ? new Date(l.last_login_at).toLocaleDateString() : 'Never'}
+                    {l.last_login_at ? new Date(l.last_login_at).toLocaleDateString('en-GB') : 'Never'}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <RequirePermission resource="learners" action="update">
@@ -147,15 +144,15 @@ export default function Learners({ orgId }) {
                           name: l.full_name || 'User',
                           role: 'Learner',
                           passportId: l.id.substring(0, 8).toUpperCase(),
-                          riskLevel: 'low',
-                          complianceScore: l.metrics?.complianceScore || 0,
+                          riskLevel: { high_risk: 'high', attention: 'medium' }[l.metrics?.status] || 'low',
+                          complianceScore: l.metrics?.complianceScore ?? null,
                           certificates: l.metrics?.certificates || 0,
                           cpdHours: l.metrics?.cpdHours || 0,
-                          mandatoryPct: l.metrics?.complianceScore || 0,
-                          skillsScore: 0,
-                          renewalsDue: 0,
+                          mandatoryPct: l.metrics?.mandatoryPct ?? null,
+                          averageScore: l.metrics?.averageScore ?? null,
+                          renewalsDue: l.metrics?.renewalsDue || 0,
                           email: l.email || '',
-                          lastActivity: l.last_login_at ? new Date(l.last_login_at).toLocaleDateString() : 'Never',
+                          lastActivity: l.last_login_at ? new Date(l.last_login_at).toLocaleDateString('en-GB') : 'Never',
                           avatarColor: "bg-slate-600",
                           avatar: l.full_name?.split(' ').map(n=>n[0]).join('') || 'U'
                         })}

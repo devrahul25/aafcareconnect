@@ -1,11 +1,13 @@
 import { X, Mail, Shield, Award, BookOpen, TrendingUp, Send, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, Clock, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getProfessionalLevel, fmt, daysUntil } from "@/lib/platformStore";
+import { fmt, daysUntil } from "@/lib/platformStore";
+import { formatPercent, scoreText } from "@/lib/training";
 import AuditLog from "@/components/admin/AuditLog";
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { toast } from "@/components/ui/use-toast";
+import { useAuth } from "@/lib/AuthContext";
 
 const RISK_CFG = {
   low:    { bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", label: "Low Risk"    },
@@ -26,6 +28,8 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
   const [innerTab, setInnerTab] = useState("overview");
 
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  const canSeeAudit = hasPermission("admin", "manage");
   const [isAssigning, setIsAssigning] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [assignError, setAssignError] = useState("");
@@ -89,6 +93,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => {
       const errData = err.response?.data?.error;
@@ -113,6 +118,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => {
       const errData = err.response?.data?.error;
@@ -149,19 +155,16 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
     assignCourseMutation.mutate(selectedCourseId);
   };
 
-  const auditEntries = []; // Backend endpoint missing for now
-  
   const complianceReasons = certs.filter(c => c.status === 'expired').map(c => `${c.title} has expired.`);
   if (certsLoaded && complianceReasons.length === 0) {
     complianceReasons.push(certs.length ? "No certificates have expired." : "No certificates on record yet.");
   }
 
-  const level = getProfessionalLevel(user);
   const risk = RISK_CFG[user.riskLevel] || RISK_CFG.low;
 
-  const scoreColor = user.complianceScore >= 90 ? "text-emerald-600" : user.complianceScore >= 75 ? "text-amber-600" : "text-red-600";
+  const scoreColor = scoreText(user.complianceScore);
   const circumference = 2 * Math.PI * 28;
-  const dashOffset = circumference * (1 - user.complianceScore / 100);
+  const dashOffset = circumference * (1 - (user.complianceScore || 0) / 100);
 
   return (
     <div className="fixed inset-0 z-50 flex">
@@ -199,14 +202,13 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
             />
           </svg>
           <div className="flex-1">
-            <p className={`text-2xl font-heading font-bold ${scoreColor}`}>{user.complianceScore}%</p>
-            <p className="text-xs text-slate-500">Compliance Score · <span className="text-[10px] text-emerald-600 font-semibold">⚡ Live Data</span></p>
+            <p className={`text-2xl font-heading font-bold ${scoreColor}`}>{formatPercent(user.complianceScore)}</p>
+            <p className="text-xs text-slate-500">Compliance score</p>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-slate-500 flex-shrink-0">
             <span>📜 {user.certificates} certs</span>
             <span>⏰ {user.cpdHours}h CPD</span>
-            <span>✅ {user.mandatoryPct}% mandatory</span>
-            <span className="font-semibold">{level.icon} {level.name}</span>
+            <span>✅ {user.mandatoryPct === null ? "No mandatory courses" : `${user.mandatoryPct}% mandatory`}</span>
           </div>
         </div>
 
@@ -228,7 +230,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
                 {[
                   { label: "CPD Hours", value: user.cpdHours+"h", icon: Award, bg: "bg-indigo-50", text: "text-indigo-700" },
                   { label: "Certificates", value: user.certificates, icon: Shield, bg: "bg-blue-50", text: "text-blue-700" },
-                  { label: "Skills Score", value: user.skillsScore+"%", icon: TrendingUp, bg: "bg-violet-50", text: "text-violet-700" },
+                  { label: "Average Quiz Score", value: formatPercent(user.averageScore), icon: TrendingUp, bg: "bg-violet-50", text: "text-violet-700" },
                   { label: "Renewals Due", value: user.renewalsDue, icon: RefreshCw, bg: "bg-amber-50", text: "text-amber-700" },
                 ].map(s => {
                   const Icon = s.icon;
@@ -396,15 +398,12 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
                   <p className="text-xs font-bold text-red-700 mb-2">⚠️ Why is this staff member at risk?</p>
                   {user.riskLevel === "high" && (
                     <p className="text-xs text-red-600">
-                      {user.name} is HIGH RISK because mandatory certificates have expired.
-                      This creates a compliance gap that affects placement approvals and Ofsted readiness.
-                      Immediate renewal action is required.
+                      {user.name} has an expired certificate, or fewer than 75% of their courses are completed and in date.
                     </p>
                   )}
                   {user.riskLevel === "medium" && (
                     <p className="text-xs text-amber-700">
-                      {user.name} is MEDIUM RISK due to upcoming certificate expiries and incomplete mandatory training.
-                      Action required within 30 days to prevent escalation to high risk.
+                      {user.name} still has some courses to complete.
                     </p>
                   )}
                 </div>
@@ -414,8 +413,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
 
           {innerTab === "activity" && (
             <div>
-              <AuditLog userId={user.id} limit={10} />
-              {auditEntries.length === 0 && <p className="text-xs text-slate-400 text-center py-4">No activity logged yet</p>}
+              {canSeeAudit ? <AuditLog userId={user.id} /> : <p className="text-sm text-slate-500 text-center py-4">Only administrators can see account activity.</p>}
             </div>
           )}
         </div>

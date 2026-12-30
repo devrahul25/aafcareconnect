@@ -17,7 +17,6 @@ export default function CourseSettingsTab({ course, setSaveStatus }) {
     duration_minutes: course.duration_minutes || "",
     mandatory: course.mandatory || false,
     auto_issue: course.auto_issue ?? true, // ?? because default is true
-    allow_retake: course.allow_retake ?? true,
   });
 
   const { data: categories = [], isLoading: isLoadingCategories } = useQuery({
@@ -215,16 +214,6 @@ export default function CourseSettingsTab({ course, setSaveStatus }) {
           </div>
 
           {/* Allow Retakes Toggle */}
-          <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100">
-            <div>
-              <h4 className="font-semibold text-slate-800 text-sm">Allow retakes</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Learners can retake failed assessments</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" name="allow_retake" checked={formData.allow_retake} onChange={e => handleToggle('allow_retake', e.target.checked)} className="sr-only peer" />
-              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
         </div>
       </div>
 

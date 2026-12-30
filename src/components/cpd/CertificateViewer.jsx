@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { X, Download, CheckCircle2, AlertTriangle, Clock, RefreshCw, Loader2 } from "lucide-react";
-import { fmt, daysUntil } from "@/lib/cpdData";
+import { Link } from "react-router-dom";
 import confetti from "canvas-confetti";
 import CertificateTemplate from "@/components/course/CertificateTemplate";
 import { downloadCertificateFromElement } from "@/lib/certificatePdf";
@@ -10,15 +10,14 @@ import { apiClient } from "@/api/apiClient";
 import { toast } from "@/components/ui/use-toast";
 
 const STATUS_CFG = {
-  valid:         { bg: "bg-emerald-600", label: "VERIFIED & VALID",    icon: CheckCircle2 },
-  expiring_soon: { bg: "bg-amber-500",   label: "EXPIRING SOON",       icon: AlertTriangle },
-  expired:       { bg: "bg-red-600",     label: "EXPIRED",             icon: Clock },
+  valid:         { bg: "bg-emerald-600", label: "In date",    icon: CheckCircle2 },
+  expiring_soon: { bg: "bg-amber-500",   label: "Expiring soon",       icon: AlertTriangle },
+  expired:       { bg: "bg-red-600",     label: "Expired",             icon: Clock },
 };
 
 export default function CertificateViewer({ cert, onClose }) {
   const { user } = useAuth();
   const [downloading, setDownloading] = useState(false);
-  const days = daysUntil(cert.expiry);
   const s = STATUS_CFG[cert.status] || STATUS_CFG.valid;
   const StatusIcon = s.icon;
 
@@ -37,6 +36,22 @@ export default function CertificateViewer({ cert, onClose }) {
       setTimeout(() => confetti({ particleCount: 60, spread: 70, origin: { y: 0.3 }, colors: ["#2563eb","#10b981","#8b5cf6"] }), 300);
     }
   }, []);
+
+  // The certificate has a fixed size, so shrink it to fit the space there is
+  const frameRef = useRef(null);
+  const [scale, setScale] = useState(0.72);
+  useEffect(() => {
+    if (!frameRef.current) return undefined;
+    const observer = new ResizeObserver(([entry]) => setScale(Math.min(0.72, entry.contentRect.width / 1050)));
+    observer.observe(frameRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const autoDownloadedRef = useRef(false);
 
@@ -75,19 +90,20 @@ export default function CertificateViewer({ cert, onClose }) {
         <div className={`${s.bg} px-6 py-3 flex items-center justify-between flex-shrink-0`}>
           <div className="flex items-center gap-2 text-white">
             <StatusIcon size={16} className="fill-white/20" />
-            <span className="text-xs font-bold tracking-widest uppercase">{s.label}</span>
+            <span className="text-sm font-bold">{s.label}</span>
           </div>
-          <button onClick={onClose} className="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors">
+          <button onClick={onClose} aria-label="Close certificate" className="w-10 h-10 -my-1.5 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors">
             <X size={14} />
           </button>
         </div>
 
         {/* Certificate body */}
-        <div className="p-6 overflow-y-auto flex-1">
+        <div className="p-3 sm:p-6 overflow-y-auto flex-1">
           {/* High-Fidelity Certificate Preview */}
-          <div className="flex justify-center mb-6 overflow-x-auto rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-4">
-            <div style={{ width: "756px", height: "535px", position: "relative", flexShrink: 0 }}>
-              <div style={{ width: "1050px", height: "742px", transform: "scale(0.72)", transformOrigin: "top left" }}>
+          <div className="flex justify-center mb-6 rounded-2xl border border-slate-200 bg-[#FCFBF7] shadow-inner p-2 sm:p-4">
+            <div ref={frameRef} className="flex w-full justify-center overflow-hidden">
+            <div style={{ width: 1050 * scale, height: 742 * scale, position: "relative", flexShrink: 0 }}>
+              <div style={{ width: "1050px", height: "742px", transform: `scale(${scale})`, transformOrigin: "top left" }}>
                 <CertificateTemplate
                   id={`viewer-cert-${cert.certId || 'doc'}`}
                   learnerName={cert.person || "Learner"}
@@ -103,6 +119,7 @@ export default function CertificateViewer({ cert, onClose }) {
                 />
               </div>
             </div>
+            </div>
           </div>
 
           {/* Action buttons */}
@@ -115,10 +132,10 @@ export default function CertificateViewer({ cert, onClose }) {
               {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
               {downloading ? "Generating PDF…" : "Download Certificate"}
             </button>
-            {cert.status === "expired" && (
-              <button className="h-11 px-4 text-sm font-semibold bg-red-600 text-white rounded-xl hover:bg-red-500 flex items-center justify-center gap-2 transition-colors">
+            {cert.status === "expired" && cert.renewTo && (
+              <Link to={cert.renewTo} className="h-11 px-4 text-sm font-semibold bg-red-600 text-white rounded-xl hover:bg-red-500 flex items-center justify-center gap-2 transition-colors">
                 <RefreshCw size={14} /> Renew
-              </button>
+              </Link>
             )}
           </div>
         </div>

@@ -7,7 +7,7 @@ export default function PageHeader({ title = undefined, subtitle = undefined, br
         {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
         {children}
       </div>
-      {actions && <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">{actions}</div>}
+      {actions && <div className="flex max-w-full items-center gap-2 flex-wrap">{actions}</div>}
     </div>
   );
 }

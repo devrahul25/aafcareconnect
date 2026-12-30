@@ -1,3 +1,4 @@
+import { formatPercent, scoreText } from "@/lib/training";
 import { useState } from "react";
 import { X, CheckCircle2, AlertTriangle, Clock, Send, RefreshCw, Loader2 } from "lucide-react";
 import { complianceApi } from "@/api/complianceApi";
@@ -22,16 +23,16 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
 
   const certs = staff.certificates || [];
 
-  const scoreColor = staff.score >= 90 ? "text-emerald-600" : staff.score >= 75 ? "text-amber-600" : "text-red-600";
+  const scoreColor = scoreText(staff.score);
   const scoreRing  = staff.score >= 90 ? "stroke-emerald-500" : staff.score >= 75 ? "stroke-amber-500" : "stroke-red-500";
 
   const circumference = 2 * Math.PI * 36;
-  const dashOffset = circumference * (1 - staff.score / 100);
+  const dashOffset = circumference * (1 - (staff.score || 0) / 100);
 
   const handleRenewFirstExpired = async () => {
-    const expiredCert = certs.find(c => c.status === "expired" || c.status === "expiring_soon");
+    const expiredCert = certs.find(c => c.recorded && (c.status === "expired" || c.status === "expiring_soon"));
     if (!expiredCert || !expiredCert.id) {
-      toast({ title: "No Action Needed", description: "All registered certificates are currently valid." });
+      toast({ title: "Nothing to renew by hand", description: "They can renew by opening the course again." });
       return;
     }
     if (!window.confirm(`Mark "${expiredCert.title}" for ${staff.name} as renewed for one year? Only do this once you have seen the new certificate.`)) return;
@@ -132,12 +133,12 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
                 />
               </svg>
               <div>
-                <p className={`text-3xl font-heading font-bold ${scoreColor}`}>{staff.score}%</p>
+                <p className={`text-3xl font-heading font-bold ${scoreColor}`}>{formatPercent(staff.score)}</p>
                 <p className="text-sm text-slate-600 font-semibold">Compliance Score</p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-2 text-xs text-slate-500">
                   <span>📜 {staff.certs ?? certs.length} certificates</span>
                   <span>⏰ {staff.cpdHours ?? 0}h CPD</span>
-                  <span>✅ {staff.mandatoryPct ?? 100}% mandatory</span>
+                  <span>✅ {staff.mandatoryPct === null ? "No mandatory courses" : `${staff.mandatoryPct}% mandatory`}</span>
                   <span>🔔 {staff.renewalsDue ?? 0} renewals due</span>
                 </div>
               </div>
@@ -192,7 +193,7 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
                 </button>
               </div>
             )}
-            {staff.mandatoryPct < 100 && (
+            {staff.mandatoryPct !== null && staff.mandatoryPct < 100 && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold text-amber-700">⚠️ Mandatory Training Incomplete</p>
@@ -224,7 +225,7 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
                 </button>
               </div>
             )}
-            {staff.score >= 90 && (
+            {staff.score === 100 && staff.expired === 0 && (
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
                 <p className="text-xs font-bold text-emerald-700">✅ Staff member is fully compliant</p>
                 <button

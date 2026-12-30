@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { TrendingUp, TrendingDown } from "lucide-react";
 
 function getColor(score) {
-  if (score >= 90) return { stroke: "#10b981", text: "text-emerald-600", label: "Excellent", bg: "bg-emerald-50", border: "border-emerald-200" };
-  if (score >= 70) return { stroke: "#f59e0b", text: "text-amber-600", label: "Needs Attention", bg: "bg-amber-50", border: "border-amber-200" };
-  return { stroke: "#ef4444", text: "text-red-600", label: "Non-Compliant", bg: "bg-red-50", border: "border-red-200" };
+  if (score >= 90) return { stroke: "#10b981", text: "text-emerald-600", label: "On track", bg: "bg-emerald-50", border: "border-emerald-200" };
+  if (score >= 75) return { stroke: "#f59e0b", text: "text-amber-600", label: "Needs attention", bg: "bg-amber-50", border: "border-amber-200" };
+  return { stroke: "#ef4444", text: "text-red-600", label: "Action needed", bg: "bg-red-50", border: "border-red-200" };
 }
 
 function GaugeArc({ score }) {
@@ -50,34 +49,15 @@ function GaugeArc({ score }) {
   );
 }
 
-export default function ComplianceScoreGauge({ score, trend, history }) {
-  const currentScore = score !== undefined ? score : 100;
-  const currentTrend = trend !== undefined ? trend : 0;
-  const currentHistory = history || [
-    { period: "Today", score: currentScore }
-  ];
-  const isUp = currentTrend >= 0;
-
+export default function ComplianceScoreGauge({ score }) {
   return (
     <div className="card p-6 flex flex-col items-center">
-      <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4">Agency Compliance Score</p>
-      <GaugeArc score={currentScore} />
-
-      {/* Trend */}
-      <div className={`flex items-center gap-1.5 mt-2 px-3 py-1 rounded-full text-xs font-bold ${isUp ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}>
-        {isUp ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
-        {isUp ? "+" : ""}{currentTrend}% vs last month
-      </div>
-
-      {/* Mini history */}
-      <div className="grid grid-cols-4 gap-2 mt-5 w-full">
-        {currentHistory.map(h => (
-          <div key={h.period} className="text-center">
-            <p className={`text-sm font-bold ${h.score >= 90 ? "text-emerald-600" : h.score >= 70 ? "text-amber-600" : "text-red-600"}`}>{h.score}%</p>
-            <p className="text-[9px] text-slate-400">{h.period}</p>
-          </div>
-        ))}
-      </div>
+      <h3 className="text-sm font-bold text-slate-900 mb-4">Compliance score</h3>
+      {score === null || score === undefined ? (
+        <p className="py-8 text-center text-sm text-slate-500">No courses are assigned yet, so there is no score.</p>
+      ) : (
+        <GaugeArc score={score} />
+      )}
     </div>
   );
 }

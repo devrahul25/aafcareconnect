@@ -7,6 +7,8 @@ import { computeCertificateExpiry } from "@/components/course/CertificateTemplat
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
+import { formatDate } from "@/lib/training";
+import { useDashboard } from "@/lib/useDashboard";
 
 export default function MyLearning() {
   const { user } = useAuth();
@@ -23,6 +25,11 @@ export default function MyLearning() {
     refetchOnWindowFocus: true,
     refetchInterval: 15000,
   });
+
+  // The same figures as the dashboard: expired certificates and quiz results
+  const { data: mine } = useDashboard("me");
+  const details = new Map((mine?.courses || []).map((c) => [c.id, c]));
+  const isExpired = (e) => details.get(e.id)?.state === "expired";
 
   const enrolments = rawEnrolments.filter(
     (e) => e?.course && e.course.status === 'PUBLISHED'
@@ -61,7 +68,7 @@ export default function MyLearning() {
         ? Number((Number(course.duration_minutes) / 60).toFixed(1))
         : 0;
 
-    const isExpired =
+    const certificateExpired =
       matchedCpd?.status === "EXPIRED" ||
       (expiryDate ? new Date(expiryDate) < new Date() : false);
 
@@ -74,7 +81,7 @@ export default function MyLearning() {
       provider: matchedCpd?.provider || "AAF CareConnect",
       issued: issueDate,
       expiry: expiryDate,
-      status: isExpired ? "expired" : "valid",
+      status: certificateExpired ? "expired" : "valid",
       hours,
       level: course.level || "Foundation",
       category: matchedCpd?.category || course.category || "General",
@@ -85,8 +92,8 @@ export default function MyLearning() {
 
   const COURSES = {
     inProgress: enrolments.filter(e => e.status === 'IN_PROGRESS'),
-    assigned: enrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED' || e.status === 'FAILED' || !e.status), // Fallback
-    completed: enrolments.filter(e => e.status === 'COMPLETED')
+    assigned: enrolments.filter(e => e.status === 'ENROLLED' || e.status === 'ASSIGNED' || e.status === 'FAILED' || !e.status || isExpired(e)),
+    completed: enrolments.filter(e => e.status === 'COMPLETED' && !isExpired(e))
   };
 
   useEffect(() => {
@@ -127,22 +134,22 @@ export default function MyLearning() {
         }
       />
 
-      <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-fit mb-6">
+      <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-fit max-w-full overflow-x-auto mb-6">
         <button 
           onClick={() => setActiveTab("inProgress")}
-          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'inProgress' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`px-3 sm:px-4 py-2 text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${activeTab === 'inProgress' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
         >
           In Progress ({COURSES.inProgress.length})
         </button>
         <button 
           onClick={() => setActiveTab("assigned")}
-          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'assigned' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`px-3 sm:px-4 py-2 text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${activeTab === 'assigned' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
         >
-          Assigned ({COURSES.assigned.length})
+          To Do ({COURSES.assigned.length})
         </button>
         <button 
           onClick={() => setActiveTab("completed")}
-          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'completed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+          className={`px-3 sm:px-4 py-2 text-sm font-semibold rounded-lg transition-all whitespace-nowrap ${activeTab === 'completed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
         >
           Completed ({COURSES.completed.length})
         </button>
@@ -151,12 +158,14 @@ export default function MyLearning() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {COURSES[activeTab].length === 0 && (
           <div className="col-span-full py-12 text-center text-slate-500">
-            No courses found in this category.
+            {{ inProgress: "You have no courses under way. Open “To Do” to start one.", assigned: "Nothing waiting. New courses appear here when they are assigned to you.", completed: "Courses you finish will appear here with their certificates." }[activeTab]}
           </div>
         )}
         {COURSES[activeTab].map(enrolment => {
           const course = enrolment.course || {};
-          const progress = enrolment.progress_percent || 0;
+          const expired = isExpired(enrolment);
+          const failedScore = details.get(enrolment.id)?.state === "failed" ? details.get(enrolment.id).failed_score : null;
+          const progress = activeTab === 'completed' ? 100 : expired ? 0 : enrolment.progress_percent || 0;
           return (
             <div key={enrolment.id} className="card p-0 overflow-hidden flex flex-col group cursor-pointer hover:shadow-lg transition-shadow duration-300">
               <div className="relative h-40 overflow-hidden bg-slate-100 flex items-center justify-center">
@@ -178,8 +187,11 @@ export default function MyLearning() {
                 
                 <div className="flex items-center gap-4 text-xs text-slate-500 mb-4 font-medium">
                   <div className="flex items-center gap-1.5"><Clock size={14} className="text-slate-400" /> {course.duration_minutes || 0} mins</div>
-                  {activeTab === 'completed' && <div className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-emerald-500" /> {new Date(enrolment.updated_at).toLocaleDateString()}</div>}
+                  {activeTab === 'completed' && <div className="flex items-center gap-1.5"><CheckCircle2 size={14} className="text-emerald-500" /> {formatDate(enrolment.completed_date || enrolment.updated_at)}</div>}
                 </div>
+
+                {expired && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Your certificate expired on {formatDate(details.get(enrolment.id).expires_at)}. Take the course again to renew it.</p>}
+                {failedScore !== null && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">You scored {failedScore}% on the quiz. You can try again now.</p>}
 
                 <div className="mt-auto space-y-1.5">
                   <div className="flex items-center justify-between text-xs text-slate-600 font-bold">
@@ -203,7 +215,7 @@ export default function MyLearning() {
                   </button>
                 ) : (
                   <Link to={`/learning-hub/course/${course.id}`} className="w-full h-9 text-sm font-semibold bg-blue-600 rounded-lg text-white hover:bg-blue-700 transition-colors flex items-center justify-center gap-2">
-                    <Play size={14} fill="currentColor" /> {activeTab === 'inProgress' ? 'Continue Learning' : 'Start Course'}
+                    <Play size={14} fill="currentColor" /> {failedScore !== null ? 'Try Quiz Again' : activeTab === 'inProgress' ? 'Continue Learning' : expired ? 'Renew Course' : 'Start Course'}
                   </Link>
                 )}
               </div>

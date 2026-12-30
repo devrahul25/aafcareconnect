@@ -98,11 +98,11 @@ export class EnrolmentsService {
      * Checks that every lesson is done and every quiz reached its own pass mark.
      * Returns the average quiz score, or null when the course has no scored quiz.
      */
-    private async checkCourseWork(organizationId: string, enrolmentId: string, courseId: string) {
+    private async checkCourseWork(organizationId: string, enrolmentId: string, courseId: string, repeatIds: string[] = []) {
         const course: any = await coursesRepository.findById(organizationId, courseId);
         const progress = await prisma.lessonProgress.findMany({ where: { enrolment_id: enrolmentId } });
         const completed = new Map(
-            progress.filter((p) => p.status === 'COMPLETED').map((p) => [p.lesson_id, p.quiz_score])
+            progress.filter((p) => p.status === 'COMPLETED' && !repeatIds.includes(p.lesson_id)).map((p) => [p.lesson_id, p.quiz_score])
         );
 
         const sections: any[] = course?.sections || [];
@@ -129,9 +129,8 @@ export class EnrolmentsService {
         return scores.length ? Math.round(scores.reduce((sum, s) => sum + s, 0) / scores.length) : null;
     }
 
-    /** Finishing a course again must not renew its certificate, unless that has expired. */
-    private async findCurrentCompletion(organizationId: string, enrolment: any) {
-        if (enrolment.status !== 'COMPLETED') return null;
+    /** The certificate of a completed course and the day it runs out. */
+    private async findCertificate(organizationId: string, enrolment: any) {
         const course = enrolment.course;
         const titles = [course?.certificate_title, course?.title].filter(Boolean).map((t: string) => t.trim());
         const certificate = await prisma.cPDCertificate.findFirst({
@@ -146,11 +145,47 @@ export class EnrolmentsService {
             (enrolment.completed_date
                 ? computeCertificateExpiry(new Date(enrolment.completed_date), course?.expiry_months)
                 : null);
+        return { certificate, expiry };
+    }
+
+    /** Finishing a course again must not renew its certificate, unless that has expired. */
+    private async findCurrentCompletion(organizationId: string, enrolment: any) {
+        if (enrolment.status !== 'COMPLETED') return null;
+        const { certificate, expiry } = await this.findCertificate(organizationId, enrolment);
         if (expiry && expiry < new Date()) return null;
+        const course = enrolment.course;
         return {
             ...enrolment,
             validity_months: course ? resolveValidityMonths(course.expiry_months) : 12,
             issued_certificate: certificate,
+        };
+    }
+
+    /**
+     * The work a learner has to repeat because the certificate has expired: the quizzes,
+     * or every lesson when the course has none. Null while there is nothing to renew.
+     */
+    private async findRenewal(organizationId: string, enrolment: any) {
+        if (enrolment.status !== 'COMPLETED' || enrolment.course?.certificate_enabled === false) return null;
+        const { expiry } = await this.findCertificate(organizationId, enrolment);
+        if (!expiry || expiry >= new Date()) return null;
+
+        const course: any = await coursesRepository.findById(organizationId, enrolment.course_id);
+        const sections: any[] = course?.sections || [];
+        const quizzes = sections.flatMap((s) => s.quizzes || []);
+        const lessons = quizzes.length
+            ? quizzes
+            : sections.flatMap((s) => [...(s.videos || []), ...(s.documents || []), ...(s.rich_text_lessons || [])]);
+
+        // Anything finished after the expiry date already counts towards the renewal
+        const redone = await prisma.lessonProgress.findMany({
+            where: { enrolment_id: enrolment.id, status: 'COMPLETED', completed_at: { gt: expiry } },
+            select: { lesson_id: true },
+        });
+        const redoneIds = new Set(redone.map((p) => p.lesson_id));
+        return {
+            expired_on: expiry.toISOString(),
+            lesson_ids: lessons.map((l) => l.id as string).filter((id) => !redoneIds.has(id)),
         };
     }
 
@@ -170,7 +205,9 @@ export class EnrolmentsService {
             }
         }
 
-        const score = (await this.checkCourseWork(organizationId, id, enrolment.course_id)) ?? reportedScore;
+        const renewal = await this.findRenewal(organizationId, enrolment);
+        const score =
+            (await this.checkCourseWork(organizationId, id, enrolment.course_id, renewal?.lesson_ids)) ?? reportedScore;
         const completedAt = new Date();
 
         const updateData: any = {
@@ -251,11 +288,6 @@ export class EnrolmentsService {
             throw new AppError('Forbidden: You do not have an active enrolment for this course', 403, 'AUTH_FORBIDDEN');
         }
         
-        // A failed attempt only closes the course when retakes are turned off
-        if (enrolment.status === 'FAILED' && enrolment.course?.allow_retake === false) {
-             throw new AppError('Forbidden: Your enrolment for this course is inactive or failed', 403, 'AUTH_FORBIDDEN');
-        }
-
         if (enrolment.course?.parent_template_id) {
             const didSync = await coursesRepository.syncCourseFromParentTemplateIfStale(enrolment.course);
             if (didSync) {
@@ -264,7 +296,7 @@ export class EnrolmentsService {
             }
         }
 
-        return enrolment;
+        return { ...enrolment, renewal: await this.findRenewal(organizationId, enrolment) };
     }
 
     async updateLessonProgress(organizationId: string, userId: string, courseId: string, data: { lesson_id: string, lesson_type: string, status: LessonStatus, time_spent?: number, quiz_score?: number }) {
@@ -272,6 +304,23 @@ export class EnrolmentsService {
         const enrolment = await enrolmentsRepository.findByUserAndCourse(organizationId, userId, courseId);
         if (!enrolment) {
             throw new AppError('Forbidden: Enrolment not found', 403, 'AUTH_FORBIDDEN');
+        }
+
+        // A passed quiz cannot be taken again, unless the certificate has expired
+        if (data.lesson_type === 'QUIZ') {
+            const existing = await prisma.lessonProgress.findUnique({
+                where: {
+                    enrolment_id_lesson_id_lesson_type: {
+                        enrolment_id: enrolment.id,
+                        lesson_id: data.lesson_id,
+                        lesson_type: data.lesson_type,
+                    },
+                },
+            });
+            if (existing?.status === 'COMPLETED') {
+                const renewal = await this.findRenewal(organizationId, enrolment);
+                if (!renewal?.lesson_ids.includes(data.lesson_id)) return existing;
+            }
         }
 
         // Upsert the lesson progress

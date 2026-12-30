@@ -1,104 +1,66 @@
-import React from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, Clock, GraduationCap } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
-import { Download, PieChart as PieChartIcon } from "lucide-react";
-import {
-  AreaChart, Area, BarChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip, ResponsiveContainer
-} from "recharts";
+import DataTable from "@/components/dashboard/DataTable";
+import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { MonthlyBarsPanel, TrendPanel } from "@/components/dashboard/Charts";
+import { BarList, CourseStatesPanel, Panel } from "@/components/dashboard/Panels";
+import { StatCard, StatGrid } from "@/components/dashboard/StatCard";
+import { HINTS, formatPercent } from "@/lib/training";
+import { useDashboard } from "@/lib/useDashboard";
 
-const ORG_GROWTH_DATA = [
-  { month: "Jan", new: 2, total: 12 },
-  { month: "Feb", new: 3, total: 15 },
-  { month: "Mar", new: 1, total: 16 },
-  { month: "Apr", new: 4, total: 20 },
-  { month: "May", new: 2, total: 22 },
-  { month: "Jun", new: 5, total: 27 },
-];
-
-const REVENUE_DATA = [
-  { month: "Jan", revenue: 12000 },
-  { month: "Feb", revenue: 15000 },
-  { month: "Mar", revenue: 16500 },
-  { month: "Apr", revenue: 19000 },
-  { month: "May", revenue: 21500 },
-  { month: "Jun", revenue: 26000 },
+const COLUMNS = [
+  { label: "Organisation", value: (o) => o.name, render: (o) => <Link to={`/superadmin/organisations/${o.id}?tab=reports`} className="font-semibold text-slate-900 hover:text-blue-700 hover:underline">{o.name}</Link> },
+  { label: "Status", value: (o) => o.status.charAt(0) + o.status.slice(1).toLowerCase() },
+  { label: "Active people", value: (o) => o.people, numeric: true },
+  { label: "Courses assigned", value: (o) => o.assigned, numeric: true },
+  { label: "Completed, in date", value: (o) => o.current, numeric: true },
+  { label: "Compliance %", value: (o) => o.percent, render: (o) => formatPercent(o.percent), numeric: true },
+  { label: "High risk", value: (o) => o.high_risk, numeric: true },
 ];
 
 export default function ReportsAnalytics() {
+  const [months, setMonths] = useState(6);
+  const query = useDashboard("superadmin", { months }, { placeholderData: (previous) => previous });
+  const d = query.data;
+  if (!d) return <DashboardShell query={query} />;
+
   return (
-    <div className="p-6 space-y-6 animate-fade-in max-w-[1440px] mx-auto">
-      <PageHeader 
-        title="Reports & Analytics" 
-        subtitle="Platform-wide metrics, growth, and revenue analysis"
+    <DashboardShell query={query}>
+      <PageHeader
+        title="Reports & Analytics"
+        subtitle="Training across every organisation, calculated from live records"
         actions={
-          <button className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors">
-            <Download size={14}/> Export Full Report
-          </button>
+          <select
+            aria-label="Period for the charts"
+            value={months}
+            onChange={(e) => setMonths(Number(e.target.value))}
+            className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm"
+          >
+            <option value={6}>Last 6 months</option>
+            <option value={12}>Last 12 months</option>
+          </select>
         }
       />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Organisation Growth */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="font-heading font-bold text-slate-900">Organisation Growth</h2>
-              <p className="text-xs text-slate-400 mt-0.5">Total organisations over time</p>
-            </div>
-            <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center">
-              <PieChartIcon size={14} className="text-blue-600" />
-            </div>
-          </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={ORG_GROWTH_DATA} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="orgGrowth" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#94a3b8" }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#94a3b8" }} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px -5px rgb(0 0 0 / 0.1)', fontSize: '12px', fontWeight: 500 }}
-                  itemStyle={{ color: '#0f172a' }}
-                />
-                <Area type="monotone" dataKey="total" name="Total Orgs" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#orgGrowth)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Revenue Growth */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="font-heading font-bold text-slate-900">Monthly Recurring Revenue (MRR)</h2>
-              <p className="text-xs text-slate-400 mt-0.5">Subscription revenue across all plans</p>
-            </div>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center">
-              <span className="text-emerald-600 font-bold text-sm">£</span>
-            </div>
-          </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={REVENUE_DATA} margin={{ top: 10, right: 0, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#94a3b8" }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#94a3b8" }} tickFormatter={(val) => `£${val/1000}k`} />
-                <Tooltip 
-                  formatter={(value) => [`£${value.toLocaleString()}`, 'Revenue']}
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px -5px rgb(0 0 0 / 0.1)', fontSize: '12px', fontWeight: 500 }}
-                  cursor={{ fill: '#f8fafc' }}
-                />
-                <Bar dataKey="revenue" fill="#10b981" radius={[4, 4, 0, 0]} barSize={32} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+      <StatGrid>
+        <StatCard label="Courses completed" value={d.completions.total} note={`${d.completions.this_month} this month`} icon={CheckCircle2} tone="green" hint="All completed courses, including those whose certificate has since expired." />
+        <StatCard label="Average quiz score" value={d.average_score} suffix="%" icon={GraduationCap} hint={HINTS.score} />
+        <StatCard label="CPD hours" value={d.cpd_hours} decimals={1} note="All time" icon={Clock} hint={HINTS.cpd} />
+        <StatCard label="High risk" value={d.people.high_risk} note={`${d.people.compliant} fully compliant`} icon={AlertTriangle} tone={d.people.high_risk ? "red" : "slate"} hint={HINTS.highRisk} />
+      </StatGrid>
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
+        <TrendPanel data={d.trend} className="lg:col-span-2" />
+        <CourseStatesPanel states={d.states} total={d.compliance.assigned} />
       </div>
-    </div>
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
+        <MonthlyBarsPanel title="New people" subtitle={`Last ${months} months`} data={d.user_growth} dataKey="added" name="New accounts" empty={{ title: "No new accounts", text: "Accounts created in these months will show here." }} />
+        <MonthlyBarsPanel title="New organisations" subtitle={`Last ${months} months`} data={d.organization_growth} dataKey="added" name="New organisations" empty={{ title: "No new organisations", text: "Organisations created in these months will show here." }} />
+        <Panel title="Compliance by training area" subtitle="Lowest first" hint={HINTS.compliance}>
+          <BarList items={d.categories.map((c) => ({ label: c.label, detail: `${c.current} of ${c.assigned}`, percent: c.percent }))} empty={{ title: "No courses assigned yet", text: "Each training area will show here once courses are assigned." }} />
+        </Panel>
+      </div>
+      <DataTable columns={COLUMNS} rows={d.organizations.list} searchLabel="Search organisations" exportName="Organisations report" />
+    </DashboardShell>
   );
 }

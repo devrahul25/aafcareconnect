@@ -75,6 +75,7 @@ export class EnrolmentsRepository {
                 user_id: userId,
                 course_id: courseId,
             },
+            include: { course: true },
         });
     }
 

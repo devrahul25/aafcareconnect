@@ -6,6 +6,7 @@ import { FirebaseAdminService } from '../../shared/providers/identity/firebase-a
 import { EmailService } from '../../shared/providers/email/email.service';
 import { permissionService } from '../auth/permission.service';
 import { logger } from '../../config/logger';
+import { loadTraining } from '../dashboard/training-metrics';
 
 export class UsersService {
 
@@ -29,49 +30,27 @@ export class UsersService {
             take: limit
         });
 
+        const { people } = await loadTraining({
+            organizationId: filters.organisation_id,
+            userIds: result.users.map((u: any) => u.id),
+            includeInactive: true
+        });
+        const figures = new Map(people.map((p) => [p.id, p]));
+
         const usersWithMetrics = result.users.map((u: any) => {
-            const assignedCourses = u.course_enrolments?.length || 0;
-            const completedEnrolments = u.course_enrolments?.filter((e: any) => e.status === 'COMPLETED') || [];
-            const completedCourses = completedEnrolments.length;
-
-            const certs = u.cpd_certificates || [];
-            const certTitles = new Set(
-                certs.map((c: any) => (c.title || '').trim().toLowerCase()).filter(Boolean)
-            );
-            const certCpdHours = certs.reduce((sum: number, c: any) => sum + (Number(c.cpd_hours) || 0), 0);
-            const uncertificatedCourseCpd = completedEnrolments.reduce((sum: number, e: any) => {
-                const course = e.course;
-                if (!course) return sum;
-                const certTitle = (course.certificate_title || '').trim().toLowerCase();
-                const courseTitle = (course.title || '').trim().toLowerCase();
-                if ((certTitle && certTitles.has(certTitle)) || (courseTitle && certTitles.has(courseTitle))) {
-                    return sum;
-                }
-                const hrs =
-                    Number(course.cpd_hours) > 0
-                        ? Number(course.cpd_hours)
-                        : course.duration_minutes > 0
-                        ? Number((course.duration_minutes / 60).toFixed(1))
-                        : 0;
-                return sum + hrs;
-            }, 0);
-
-            const cpdHours = Number((certCpdHours + uncertificatedCourseCpd).toFixed(1));
-            const complianceScore = assignedCourses > 0 ? Math.round((completedCourses / assignedCourses) * 100) : 100;
-            const certificates = certs.length;
-
-            const userCopy = { ...u };
-            delete userCopy.course_enrolments;
-            delete userCopy.cpd_certificates;
-
+            const p = figures.get(u.id);
             return {
-                ...userCopy,
+                ...u,
                 metrics: {
-                    assignedCourses,
-                    completedCourses,
-                    cpdHours,
-                    complianceScore,
-                    certificates
+                    assignedCourses: p?.assigned ?? 0,
+                    completedCourses: p?.current ?? 0,
+                    cpdHours: p?.cpd_hours ?? 0,
+                    complianceScore: p?.compliance ?? null,
+                    mandatoryPct: p?.mandatory_percent ?? null,
+                    certificates: p?.certificates ?? 0,
+                    renewalsDue: (p?.expiring_certificates ?? 0) + (p?.expired_certificates ?? 0),
+                    averageScore: p?.average_score ?? null,
+                    status: p?.status ?? 'no_courses'
                 }
             };
         });

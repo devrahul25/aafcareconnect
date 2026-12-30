@@ -1,118 +1,58 @@
-import React, { useState } from "react";
-import { Search, CreditCard, Settings, ArrowUpCircle, PauseCircle, RefreshCw, FileText } from "lucide-react";
+import { CheckCircle2, Clock, CreditCard, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
+import DataTable, { Badge } from "@/components/dashboard/DataTable";
+import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { StatCard, StatGrid } from "@/components/dashboard/StatCard";
+import { formatDate } from "@/lib/training";
+import { useDashboard } from "@/lib/useDashboard";
 
-const MOCK_SUBSCRIPTIONS = [
-  { id: "1", org: "Eserve Social Care", plan: "Enterprise", billing: "Annual", renewal: "12 Oct 2027", status: "Active", seatsUsed: 1450, seatsTotal: 2000, storageUsed: "125 GB", storageTotal: "500 GB" },
-  { id: "2", org: "Horizon Fostering", plan: "Professional", billing: "Monthly", renewal: "05 Aug 2026", status: "Active", seatsUsed: 320, seatsTotal: 500, storageUsed: "45 GB", storageTotal: "100 GB" },
-  { id: "3", org: "Oakwood Care Homes", plan: "Standard", billing: "Monthly", renewal: "20 Jul 2026", status: "Past Due", seatsUsed: 85, seatsTotal: 100, storageUsed: "12 GB", storageTotal: "20 GB" },
-  { id: "4", org: "Pinnacle Support", plan: "Enterprise", billing: "Annual", renewal: "01 Jan 2027", status: "Active", seatsUsed: 600, seatsTotal: 1000, storageUsed: "80 GB", storageTotal: "500 GB" },
+const GREEN = "bg-emerald-50 text-emerald-800 border-emerald-200";
+const RED = "bg-red-50 text-red-800 border-red-200";
+const STATUSES = {
+  ACTIVE: { label: "Active", badge: GREEN },
+  TRIAL: { label: "Trial", badge: "bg-blue-50 text-blue-800 border-blue-200" },
+  PAST_DUE: { label: "Payment overdue", badge: RED },
+  CANCELED: { label: "Cancelled", badge: RED },
+};
+const words = (text) => (text ? text.charAt(0) + text.slice(1).toLowerCase().replace(/_/g, " ") : "—");
+const daysUntil = (date) => (date ? Math.ceil((new Date(date).getTime() - Date.now()) / 86400000) : null);
+
+const used = (count, max) => (
+  <span className={max && count > max ? "font-semibold text-red-700" : ""}>{count} of {max ?? "no limit"}</span>
+);
+
+const COLUMNS = [
+  { label: "Organisation", value: (s) => s.organization_name, render: (s) => <Link to={`/superadmin/organisations/${s.organization_id}`} className="font-semibold text-slate-900 hover:text-blue-700 hover:underline">{s.organization_name}</Link> },
+  { label: "Plan", value: (s) => words(s.plan) },
+  { label: "Billing", value: (s) => words(s.billing_cycle) },
+  { label: "Status", value: (s) => STATUSES[s.status]?.label || words(s.status), render: (s) => <Badge map={STATUSES} value={s.status} /> },
+  { label: "Learners", value: (s) => s.learners, render: (s) => used(s.learners, s.max_learners), numeric: true },
+  { label: "Learner limit", value: (s) => s.max_learners, exportOnly: true },
+  { label: "Staff", value: (s) => s.staff, render: (s) => used(s.staff, s.max_staff), numeric: true },
+  { label: "Staff limit", value: (s) => s.max_staff, exportOnly: true },
+  { label: "Started", value: (s) => s.start_date, exportValue: (s) => formatDate(s.start_date), render: (s) => formatDate(s.start_date) },
+  { label: "Renews", value: (s) => s.renewal_date, exportValue: (s) => formatDate(s.renewal_date), render: (s) => (s.renewal_date ? formatDate(s.renewal_date) : "No date set") },
 ];
 
 export default function Subscriptions() {
-  const [search, setSearch] = useState("");
+  const query = useDashboard("subscriptions");
+  if (!query.data) return <DashboardShell query={query} />;
+
+  const active = query.data.filter((s) => s.status === "ACTIVE");
+  const due = active.filter((s) => s.renewal_date && daysUntil(s.renewal_date) <= 60).length;
+  const over = query.data.filter((s) => (s.max_learners && s.learners > s.max_learners) || (s.max_staff && s.staff > s.max_staff)).length;
 
   return (
-    <div className="p-6 space-y-6 animate-fade-in max-w-[1440px] mx-auto">
-      <PageHeader 
-        title="Subscriptions" 
-        subtitle="Manage organisation subscriptions, billing, and resource limits"
-      />
-
-      <div className="card p-0 overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-            <input 
-              type="text" 
-              placeholder="Search subscriptions..."
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-blue-100 outline-none"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-          <button className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors">
-            <Settings size={14} /> Plan Settings
-          </button>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50/50 text-slate-500 font-medium">
-              <tr>
-                <th className="px-4 py-3 font-medium">Organisation</th>
-                <th className="px-4 py-3 font-medium">Plan</th>
-                <th className="px-4 py-3 font-medium">Billing Cycle</th>
-                <th className="px-4 py-3 font-medium">Renewal Date</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Seats (Used)</th>
-                <th className="px-4 py-3 font-medium">Storage (Used)</th>
-                <th className="px-4 py-3 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {MOCK_SUBSCRIPTIONS.map((sub) => (
-                <tr key={sub.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="px-4 py-3">
-                    <span className="font-semibold text-slate-900">{sub.org}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <CreditCard size={14} className="text-slate-400" />
-                      <span className="text-slate-700 font-medium">{sub.plan}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{sub.billing}</td>
-                  <td className="px-4 py-3 text-slate-600">{sub.renewal}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                      sub.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                      'bg-red-50 text-red-700 border-red-200'
-                    } border`}>
-                      {sub.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden w-20">
-                        <div 
-                          className={`h-full rounded-full ${sub.seatsUsed / sub.seatsTotal > 0.8 ? 'bg-amber-500' : 'bg-blue-500'}`} 
-                          style={{ width: `${(sub.seatsUsed / sub.seatsTotal) * 100}%` }}
-                        />
-                      </div>
-                      <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
-                        {sub.seatsUsed} / {sub.seatsTotal}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
-                        {sub.storageUsed} / {sub.storageTotal}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <button className="text-slate-400 hover:text-emerald-600 p-1.5 rounded transition-colors" title="Upgrade Plan">
-                        <ArrowUpCircle size={16} />
-                      </button>
-                      <button className="text-slate-400 hover:text-amber-600 p-1.5 rounded transition-colors" title="Suspend Plan">
-                        <PauseCircle size={16} />
-                      </button>
-                      <button className="text-slate-400 hover:text-blue-600 p-1.5 rounded transition-colors" title="Renew Subscription">
-                        <RefreshCw size={16} />
-                      </button>
-                      <button className="text-slate-400 hover:text-slate-900 p-1.5 rounded transition-colors" title="View Payment History">
-                        <FileText size={16} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+    <DashboardShell query={query}>
+      <PageHeader title="Subscriptions" subtitle="Each organisation's plan, places in use and renewal date" />
+      <StatGrid>
+        <StatCard label="Subscriptions" value={query.data.length} icon={CreditCard} hint="Every organisation with a plan, whatever its status." />
+        <StatCard label="Active" value={active.length} icon={CheckCircle2} tone="green" hint="Subscriptions that are running now." />
+        <StatCard label="Renewals due" value={due} note="In the next 60 days or overdue" icon={Clock} tone={due ? "amber" : "slate"} hint="Active subscriptions whose renewal date is within 60 days or has passed. Subscriptions without a date are not counted." />
+        <StatCard label="Over their limit" value={over} note="More people than the plan allows" icon={Users} tone={over ? "red" : "slate"} hint="Organisations with more active learners or staff than their plan includes." />
+      </StatGrid>
+      <DataTable columns={COLUMNS} rows={query.data} searchLabel="Search organisations" exportName="Subscriptions" empty="No subscriptions yet. One is created with each new organisation." />
+    </DashboardShell>
   );
 }

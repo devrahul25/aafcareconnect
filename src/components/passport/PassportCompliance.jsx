@@ -30,7 +30,7 @@ export default function PassportCompliance({ complianceItems = [], complianceSco
         <div className="lg:col-span-1 card p-6 text-center bg-gradient-to-br from-emerald-50 via-teal-50 to-green-50 border-emerald-200 shadow-sm flex flex-col justify-center">
           <p className="text-5xl font-heading font-bold text-emerald-600">{score}%</p>
           <p className={`text-xs font-bold mt-1.5 ${grade.color}`}>{grade.label}</p>
-          <p className="text-[11px] text-slate-500 mt-1">Live Ofsted Compliance Score</p>
+          <p className="text-[11px] text-slate-500 mt-1">Mandatory training in date</p>
           <div className="mt-3 h-2 bg-emerald-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-emerald-500 rounded-full transition-all duration-1000"
