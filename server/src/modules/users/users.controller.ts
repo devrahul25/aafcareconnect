@@ -89,7 +89,7 @@ export class UsersController {
             const { reason } = req.body;
             const rejectedBy = req.user!.id as string;
 
-            const user = await UsersService.rejectUser(userId as string, reason as string, rejectedBy);
+            const user = await UsersService.rejectUser(userId as string, rejectedBy, reason as string | undefined);
 
             res.json({
                 success: true,
@@ -245,7 +245,9 @@ export class UsersController {
                 employee_id, job_title, department, employment_type, start_date, 
                 responsibility_scope 
             } = req.body;
-            const organization_id = req.user?.organization_id || (req as any).organizationId || req.body.organization_id;
+            // A super admin invites into the organisation whose workspace is open
+            const organization_id =
+                (isSuperAdmin(req) && req.body.organization_id) || req.user?.organization_id || (req as any).organizationId;
 
             if (!organization_id) {
                 return res.status(401).json({ success: false, error: 'Unauthorized: No organization found.' });

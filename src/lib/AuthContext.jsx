@@ -75,6 +75,9 @@ function applyServerContext(userObj, { user: serverUser, permissions }) {
 // ---------------------------------------------------------------------------
 const AuthContext = createContext(null);
 
+/** True when the server refused the session, as opposed to being unreachable. */
+const isRejected = (error) => [400, 401, 403].includes(error?.response?.status);
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -153,6 +156,13 @@ export const AuthProvider = ({ children }) => {
             setIsLoadingAuth(false);
             return;
           } catch (error) {
+            if (!isRejected(error)) {
+              // The server could not be reached, which says nothing about the session: keep it
+              setUser(mapPayloadToUser(payload));
+              setIsAuthenticated(true);
+              setIsLoadingAuth(false);
+              return;
+            }
             // Token invalid (401/403) - clear and try refresh
             console.log('Token validation failed, attempting refresh...');
           }
@@ -179,10 +189,10 @@ export const AuthProvider = ({ children }) => {
             }
             setIsAuthenticated(true);
           }
-        } catch {
-          // Refresh also failed - clear everything and force re-login
+        } catch (error) {
+          // Only a refusal ends the session; after a network failure a reload can still restore it
           console.log('🔄 Token refresh failed. Please login again.');
-          tokenStorage.clearTokens();
+          if (isRejected(error)) tokenStorage.clearTokens();
         }
       } else {
         // No refresh token available - clear and force re-login
@@ -360,8 +370,8 @@ export const AuthProvider = ({ children }) => {
       if (targetAction === 'update' && (pAct.includes('update') || pAct.includes('edit') || pAct.includes('modify')) && isResourceMatch) return true;
       if (targetAction === 'delete' && (pAct.includes('delete') || pAct.includes('remove') || pAct.includes('trash')) && isResourceMatch) return true;
 
-      // Map 'manage' to 'edit', 'update', 'create', 'assign', 'delete'
-      if (targetAction === 'manage' && (pAct.includes('edit') || pAct.includes('update') || pAct.includes('create') || pAct.includes('manage') || pAct.includes('assign') || pAct.includes('delete')) && isResourceMatch) return true;
+      // Being able to edit something is not the same as managing it
+      if (targetAction === 'manage' && pAct.includes('manage') && isResourceMatch) return true;
 
       return false;
     });

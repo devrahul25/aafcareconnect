@@ -240,6 +240,56 @@ function isPrivateIp(ip: string): boolean {
   return true;
 }
 
+async function assertPublicUrl(url: URL) {
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new AppError('Unsupported URL protocol', 400, 'INVALID_URL');
+  }
+
+  const host = url.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new AppError('Disallowed host', 400, 'DISALLOWED_HOST');
+  }
+
+  const resolved = await dns.promises.lookup(host, { all: true }).catch(() => []);
+  if (resolved.length === 0 || resolved.some((r) => isPrivateIp(r.address))) {
+    throw new AppError('Disallowed or unresolvable host', 400, 'DISALLOWED_HOST');
+  }
+}
+
+/** Follows redirects by hand, because a public address may redirect to a private one. */
+async function fetchPublicUrl(url: URL, signal: AbortSignal) {
+  let current = url;
+  for (let hop = 0; hop < 5; hop++) {
+    await assertPublicUrl(current);
+    const response = await fetch(current.toString(), { signal, redirect: 'manual' });
+    const location = response.headers.get('location');
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    await response.body?.cancel();
+    current = new URL(location, current);
+  }
+  throw new AppError('Too many redirects', 502, 'UPSTREAM_ERROR');
+}
+
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+
+/** Stops reading as soon as the file is too large, instead of holding all of it in memory. */
+async function readPdfBody(response: globalThis.Response) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = response.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_PDF_BYTES) {
+      await reader.cancel();
+      throw new AppError('PDF exceeds 25MB limit', 413, 'FILE_TOO_LARGE');
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 export const proxyPdf = asyncHandler(async (req: Request, res: Response) => {
   const rawUrl = String(req.query.url || '').trim();
   if (!rawUrl) {
@@ -253,32 +303,15 @@ export const proxyPdf = asyncHandler(async (req: Request, res: Response) => {
     throw new AppError('Invalid PDF URL', 400, 'INVALID_URL');
   }
 
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new AppError('Unsupported URL protocol', 400, 'INVALID_URL');
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
-    throw new AppError('Disallowed host', 400, 'DISALLOWED_HOST');
-  }
-
-  const resolved = await dns.promises.lookup(host, { all: true }).catch(() => []);
-  if (resolved.length === 0 || resolved.some((r) => isPrivateIp(r.address))) {
-    throw new AppError('Disallowed or unresolvable host', 400, 'DISALLOWED_HOST');
-  }
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const upstream = await fetch(parsed.toString(), { signal: controller.signal });
+    const upstream = await fetchPublicUrl(parsed, controller.signal);
     if (!upstream.ok) {
       throw new AppError(`Failed to load PDF (status ${upstream.status})`, 502, 'UPSTREAM_ERROR');
     }
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    if (buf.length > 25 * 1024 * 1024) {
-      throw new AppError('PDF exceeds 25MB limit', 413, 'FILE_TOO_LARGE');
-    }
+    const buf = await readPdfBody(upstream);
 
     const headerType = upstream.headers.get('content-type') || '';
     const startsWithPdf = buf.subarray(0, 5).toString('utf8') === '%PDF-';

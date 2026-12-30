@@ -121,17 +121,8 @@ export class PermissionService {
       if (targetAction === 'create' && (pAct.includes('create') || pAct.includes('add') || pAct.includes('assign'))) return true;
       if (targetAction === 'update' && (pAct.includes('update') || pAct.includes('edit') || pAct.includes('modify'))) return true;
       if (targetAction === 'delete' && (pAct.includes('delete') || pAct.includes('remove') || pAct.includes('trash'))) return true;
-      if (
-        targetAction === 'manage' &&
-        (pAct.includes('edit') ||
-          pAct.includes('update') ||
-          pAct.includes('create') ||
-          pAct.includes('manage') ||
-          pAct.includes('assign') ||
-          pAct.includes('delete'))
-      ) {
-        return true;
-      }
+      // Being able to edit something is not the same as managing it
+      if (targetAction === 'manage' && pAct.includes('manage')) return true;
     }
 
     return false;

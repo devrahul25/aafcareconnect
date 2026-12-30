@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight, CheckCircle2, User, Briefcase, GraduationCap, ClipboardCheck } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiClient } from '@/api/apiClient';
@@ -18,6 +18,9 @@ export default function CreateLearner() {
   const [currentStep, setCurrentStep] = useState(1);
   const [createdData, setCreatedData] = useState(null);
 
+  // Set when a super admin comes from another organisation's workspace
+  const [searchParams] = useSearchParams();
+  const orgId = searchParams.get('org');
   const [formData, setFormData] = useState({
     first_name: "",
     last_name: "",
@@ -42,8 +45,8 @@ export default function CreateLearner() {
   });
 
   const { data: coursesResponse, isLoading: isLoadingCourses } = useQuery({
-    queryKey: ['org-courses'],
-    queryFn: () => apiClient.get('/courses').then(res => res.data),
+    queryKey: ['org-courses', orgId],
+    queryFn: () => apiClient.get('/courses', { params: orgId ? { organization_id: orgId } : {} }).then(res => res.data),
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
@@ -51,7 +54,7 @@ export default function CreateLearner() {
   const courses = (coursesResponse?.data || []).filter(c => c.status === 'PUBLISHED' && !c.is_template);
 
   const createMutation = useMutation({
-    mutationFn: (data) => apiClient.post('/learners', data),
+    mutationFn: (data) => apiClient.post('/learners', orgId ? { ...data, organization_id: orgId } : data),
     onSuccess: (res) => {
       setCreatedData(res.data.data);
       setCurrentStep(5); // Success step
@@ -99,7 +102,7 @@ export default function CreateLearner() {
           </div>
           <div>
             <h2 className="text-2xl font-bold text-slate-900 mb-2">Learner Created Successfully</h2>
-            <p className="text-slate-500">The learner profile has been created and an invitation email has been sent.</p>
+            <p className="text-slate-500">The learner profile has been created. We have emailed the login details, and they are shown here in case the email does not arrive.</p>
           </div>
           
           <div className="w-full max-w-md bg-slate-50 p-6 rounded-xl space-y-4 text-left border border-slate-100">
@@ -118,7 +121,7 @@ export default function CreateLearner() {
           </div>
 
           <div className="flex gap-4 pt-4">
-            <button onClick={() => navigate('/orgadmin/learners')} className="px-6 py-2.5 text-sm font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors">
+            <button onClick={() => navigate(orgId ? `/superadmin/organisations/${orgId}` : '/orgadmin/learners')} className="px-6 py-2.5 text-sm font-semibold bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors">
               Return to Learner List
             </button>
             <button onClick={() => { setCreatedData(null); setCurrentStep(1); setFormData({...formData, first_name: '', last_name: '', email: ''}) }} className="px-6 py-2.5 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors">

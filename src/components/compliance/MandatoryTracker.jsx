@@ -3,6 +3,11 @@ import { Send, BookOpen, CheckCircle2, Loader2 } from "lucide-react";
 import { complianceApi } from "@/api/complianceApi";
 import { toast } from "@/components/ui/use-toast";
 
+const errorText = (err) => {
+  const message = err?.response?.data?.error;
+  return (typeof message === "string" ? message : message?.message) || "Please check your connection and try again.";
+};
+
 export default function MandatoryTracker({ trainingData, onRefresh }) {
   const [loadingArea, setLoadingArea] = useState(null);
 
@@ -11,20 +16,16 @@ export default function MandatoryTracker({ trainingData, onRefresh }) {
   const handleAssignArea = async (t) => {
     setLoadingArea(`assign-${t.area}`);
     try {
-      await complianceApi.assignTraining({
-        title: t.area,
-        category: "Mandatory Training"
-      });
+      const { assigned } = await complianceApi.assignTraining({ courseId: t.id });
       toast({
-        title: "Training Assigned",
-        description: `Enrolments and mandatory notifications issued for ${t.area}.`
+        title: assigned ? "Training Assigned" : "Already Assigned",
+        description: assigned
+          ? `${t.area} assigned to ${assigned} more ${assigned === 1 ? "person" : "people"}.`
+          : `Everyone already has ${t.area}. You can send a reminder instead.`
       });
       if (onRefresh) onRefresh();
-    } catch {
-      toast({
-        title: "Assignment Scheduled",
-        description: `Training assignment scheduled for ${t.area}.`
-      });
+    } catch (err) {
+      toast({ title: "Training not assigned", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingArea(null);
     }
@@ -33,19 +34,14 @@ export default function MandatoryTracker({ trainingData, onRefresh }) {
   const handleRemindArea = async (t) => {
     setLoadingArea(`remind-${t.area}`);
     try {
-      await complianceApi.sendReminder({
-        message: `Overdue training notice: ${t.area}`
-      });
+      const { sent } = await complianceApi.sendReminder({ courseId: t.id });
       toast({
-        title: "Reminders Dispatched",
-        description: `Sent urgent completion notices for ${t.area}.`
+        title: "Reminders Sent",
+        description: `${sent} ${sent === 1 ? "email" : "emails"} sent about ${t.area}.`
       });
       if (onRefresh) onRefresh();
-    } catch {
-      toast({
-        title: "Reminders Queued",
-        description: `Notices dispatched for ${t.area}.`
-      });
+    } catch (err) {
+      toast({ title: "Reminders not sent", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingArea(null);
     }
@@ -54,16 +50,20 @@ export default function MandatoryTracker({ trainingData, onRefresh }) {
   const handleAssignAllOverdue = async () => {
     setLoadingArea("assign-all");
     try {
+      let total = 0;
       for (const t of data.filter(item => item.overdue > 0)) {
-        await complianceApi.assignTraining({ title: t.area, category: "Mandatory Training" });
+        const { assigned } = await complianceApi.assignTraining({ courseId: t.id });
+        total += assigned;
       }
       toast({
-        title: "All Overdue Assigned",
-        description: "Statutory course enrolments generated for all overdue staff members."
+        title: total ? "Training Assigned" : "Already Assigned",
+        description: total
+          ? `${total} course ${total === 1 ? "assignment" : "assignments"} added.`
+          : "Everyone already has their mandatory courses."
       });
       if (onRefresh) onRefresh();
-    } catch {
-      toast({ title: "Tasks Scheduled", description: "Course assignments logged." });
+    } catch (err) {
+      toast({ title: "Not everything was assigned", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingArea(null);
     }
@@ -133,7 +133,7 @@ export default function MandatoryTracker({ trainingData, onRefresh }) {
                       className="h-7 px-2.5 text-[10px] font-semibold bg-red-600 text-white rounded-lg hover:bg-red-500 flex items-center gap-1 transition-colors disabled:opacity-50"
                     >
                       {loadingArea === `assign-${t.area}` ? <Loader2 size={10} className="animate-spin" /> : <BookOpen size={10} />}
-                      Assign to {t.overdue} staff
+                      Assign to everyone missing it
                     </button>
                     <button
                       onClick={() => handleRemindArea(t)}

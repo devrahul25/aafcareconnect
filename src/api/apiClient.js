@@ -120,8 +120,11 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        tokenStorage.clearTokens();
-        redirectToLoginIfNeeded();
+        // Only a refusal ends the session, not a server or network failure
+        if ([400, 401, 403].includes(refreshError.response?.status)) {
+          tokenStorage.clearTokens();
+          redirectToLoginIfNeeded();
+        }
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

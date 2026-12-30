@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Building2, Mail, Phone } from 'lucide-react';
-import { tokenStorage, apiClient } from "@/api/apiClient";
+import { apiClient } from "@/api/apiClient";
 import { useQuery } from '@tanstack/react-query';
 
 export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    admin_user_id: '',
+    admin_email: '',
     phone: '',
     status: 'ACTIVE',
     assigned_template_ids: []
@@ -32,7 +34,9 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
 
       setFormData({
         name: org.name || '',
-        email: org.users?.[0]?.email || org.email || '',
+        email: org.email || '',
+        admin_user_id: org.users?.[0]?.id || '',
+        admin_email: org.users?.[0]?.email || '',
         phone: org.phone || '',
         status: org.status || 'ACTIVE',
         assigned_template_ids: assignedIds
@@ -53,16 +57,7 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
     setError(null);
 
     try {
-      const res = await fetch(`/api/v1/organizations/${org.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenStorage.getAccessToken()}`
-        },
-        body: JSON.stringify(formData)
-      });
-
-      const data = await res.json();
+      const { data } = await apiClient.put(`/organizations/${org.id}`, formData);
       if (data.success) {
         onSave(data.data);
         onClose();
@@ -70,7 +65,8 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
         setError(data.error || 'Failed to update organisation');
       }
     } catch (err) {
-      setError('An error occurred while updating.');
+      const message = err.response?.data?.error;
+      setError(typeof message === 'string' ? message : 'An error occurred while updating.');
       console.error(err);
     } finally {
       setLoading(false);
@@ -119,7 +115,7 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Admin Email</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Contact Email</label>
               <div className="relative">
                 <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input 
@@ -131,6 +127,23 @@ export default function EditOrganisationModal({ isOpen, onClose, org, onSave }) 
                 />
               </div>
             </div>
+
+            {formData.admin_user_id && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Administrator Login Email</label>
+              <div className="relative">
+                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input 
+                  type="email" 
+                  name="admin_email"
+                  value={formData.admin_email}
+                  onChange={handleChange}
+                  className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-sm"
+                />
+              </div>
+              <p className="mt-1 text-xs text-slate-500">Changing this changes the email address they sign in with.</p>
+            </div>
+            )}
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number</label>

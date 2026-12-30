@@ -1,12 +1,17 @@
 import { NextFunction, Request, Response } from 'express';
 import { prisma } from '../../config/database';
 import { asyncHandler } from '../../shared/utils/asyncHandler';
+import { isAdminRoleName } from './permission.service';
 
 export const SUPER_ADMIN_ROLE = 'super_admin';
 
 /** Only the exact role name grants super admin access. An email address never does. */
 export const isSuperAdmin = (req: Request): boolean =>
   Boolean((req as any).user?.user_roles?.some((ur: any) => ur?.role?.name === SUPER_ADMIN_ROLE));
+
+/** The organisation a request is about: a super admin may name another one, everyone else gets their own. */
+export const targetOrganizationId = (req: Request): string =>
+  (isSuperAdmin(req) && ((req.query.organization_id as string) || req.body?.organization_id)) || (req as any).organizationId;
 
 /** Deliberately broader than the check above, so look-alikes such as "Super Admin" are reserved too. */
 export const isReservedRoleName = (name: unknown): boolean =>
@@ -17,6 +22,9 @@ const deny = (res: Response, status: number, error: string) =>
 
 const hasReservedRole = (user: { user_roles: { role: { name: string } }[] }) =>
   user.user_roles.some((ur) => isReservedRoleName(ur.role.name));
+
+const hasAdminRole = (user: { user_roles?: { role?: { name?: string } }[] } | undefined) =>
+  Boolean(user?.user_roles?.some((ur) => isAdminRoleName(ur?.role?.name)));
 
 const targetSelect = {
   organization_id: true,
@@ -36,6 +44,9 @@ export const guardTargetUser = async (req: Request, res: Response, next: NextFun
     }
     if (req.method !== 'GET' && hasReservedRole(target)) {
       return deny(res, 403, 'Only a super admin can change a super admin account.');
+    }
+    if (req.method !== 'GET' && hasAdminRole(target) && !hasAdminRole((req as any).user)) {
+      return deny(res, 403, 'Only an administrator can change an administrator account.');
     }
     next();
   } catch (error) {
@@ -59,6 +70,9 @@ export const guardRoleAssignment = asyncHandler(async (req: Request, res: Respon
   if (!role || role.organization_id !== (req as any).user?.organization_id) {
     return deny(res, 404, 'Role not found');
   }
+  if (isAdminRoleName(role.name) && !hasAdminRole((req as any).user)) {
+    return deny(res, 403, 'Only an administrator can give someone an administrator role.');
+  }
   next();
 });
 
@@ -74,7 +88,13 @@ export const guardInvitedEmail = asyncHandler(async (req: Request, res: Response
     select: targetSelect,
   });
   const ownId = (req as any).user?.organization_id;
-  if (matches.some((user) => user.organization_id !== ownId || hasReservedRole(user))) {
+  const callerIsAdmin = hasAdminRole((req as any).user);
+  if (
+    matches.some(
+      (user) =>
+        user.organization_id !== ownId || hasReservedRole(user) || (hasAdminRole(user) && !callerIsAdmin)
+    )
+  ) {
     return deny(res, 403, 'This email address cannot be invited.');
   }
   next();

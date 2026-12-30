@@ -31,11 +31,12 @@ export const Forbidden = () => (
 export default function PermissionRoute({ 
   resource, 
   action, 
+  staffOnly = false,
   children, 
   fallback = <DefaultFallback />, 
   unauthenticatedElement = <Navigate to="/login" replace />
 }) {
-  const { isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth, hasPermission } = useAuth();
+  const { isAuthenticated, isLoadingAuth, authChecked, authError, checkUserAuth, hasPermission, user } = useAuth();
 
   useEffect(() => {
     if (!authChecked && !isLoadingAuth && checkUserAuth) {
@@ -56,6 +57,11 @@ export default function PermissionRoute({
 
   if (!isAuthenticated) {
     return unauthenticatedElement;
+  }
+
+  // Learners hold some read permissions, but only for their own records
+  if (staffOnly && (!user?.role || user.role === 'learner')) {
+    return <Forbidden />;
   }
 
   // If specific permissions are requested, validate them

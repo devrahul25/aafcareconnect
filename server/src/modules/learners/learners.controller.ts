@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import { LearnersService } from './learners.service';
 import { prisma } from '../../config/database';
+import { isSuperAdmin } from '../auth/super-admin.guard';
 
 export class LearnersController {
   static async createLearner(req: Request, res: Response) {
     try {
-      const orgId = req.user?.organization_id;
+      // A super admin adds learners to the organisation whose workspace is open
+      const orgId = (isSuperAdmin(req) && req.body.organization_id) || req.user?.organization_id;
       if (!orgId) {
         return res.status(401).json({ success: false, error: 'Unauthorized: No organization found.' });
       }

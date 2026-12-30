@@ -44,7 +44,7 @@ router.get(
 // Invite staff
 router.post(
     '/invite',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'create'),
     guardRoleAssignment,
     guardInvitedEmail,
     asyncHandler(UsersController.inviteUser)
@@ -60,14 +60,14 @@ router.get(
 // Update user responsibilities
 router.put(
     '/:userId/responsibilities',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'update'),
     asyncHandler(UsersController.updateUserResponsibilities)
 );
 
 // Update user permissions
 router.patch(
     '/:userId/permissions',
-    requirePermission('users', 'manage'),
+    requirePermission('admin', 'manage'),
     asyncHandler(UsersController.updatePermissions)
 );
 
@@ -79,12 +79,12 @@ router.get(
 );
 router.post(
     '/:userId/assigned-learners',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'update'),
     asyncHandler(UsersController.assignLearner)
 );
 router.delete(
     '/:userId/assigned-learners/:learnerId',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'update'),
     asyncHandler(UsersController.unassignLearner)
 );
 
@@ -105,7 +105,7 @@ router.get(
 // Delete user
 router.delete(
     '/:userId',
-    requirePermission('users', 'manage'),
+    requirePermission('users', 'delete'),
     asyncHandler(UsersController.deleteUser)
 );
 

@@ -53,7 +53,7 @@ export default function PlatformUsers() {
       try {
         setLoading(true);
         const [usersRes, orgsRes, rolesRes] = await Promise.allSettled([
-          apiClient.get('/users'),
+          apiClient.get('/users', { params: { limit: 5000 } }),
           apiClient.get('/organizations'),
           apiClient.get('/roles')
         ]);
@@ -78,7 +78,7 @@ export default function PlatformUsers() {
 
   const refreshUsers = async () => {
     try {
-      const res = await apiClient.get('/users');
+      const res = await apiClient.get('/users', { params: { limit: 5000 } });
       setUsers(res.data.data || []);
     } catch (err) {
       console.error("Failed to refresh users:", err);

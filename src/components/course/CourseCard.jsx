@@ -182,7 +182,7 @@ export default function CourseCard({ course, onSelect }) {
 
         {ip && (
           <Link
-            to="/learning-hub/course/sg-2"
+            to={`/learning-hub/course/${course.id}`}
             onClick={(e) => e.stopPropagation()}
             className="mt-3 w-full h-9 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 flex items-center justify-center gap-1.5 transition-colors"
           >

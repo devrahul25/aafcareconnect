@@ -3,12 +3,12 @@ import * as controller from './templates.controller';
 import * as validator from './courses.validator';
 import { validate } from '../../middleware/validate';
 import { requireAuth } from '../auth/auth.middleware';
-import { requirePermission } from '../auth/authorization.middleware';
+import { requireSuperAdmin } from '../auth/authorization.middleware';
 
 const router = Router();
 
 // All template routes require authentication and SUPER_ADMIN global access to manage templates
-router.use(requireAuth, requirePermission('courses', 'manage'));
+router.use(requireAuth, requireSuperAdmin);
 
 // --- Category Routes ---
 router.get('/categories', controller.getCourseCategories);

@@ -21,6 +21,7 @@ export default function Register() {
   const [error, setError]                     = useState("");
   const [loading, setLoading]                 = useState(false);
   const [googleLoading, setGoogleLoading]     = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(false);
   const [showOtp, setShowOtp]                 = useState(false);
   const [otpCode, setOtpCode]                 = useState("");
 
@@ -66,6 +67,10 @@ export default function Register() {
     setLoading(true);
     try {
       const result = await authApi.verifyOtp(email, otpCode);
+      if (result.data?.pending_approval) {
+        setPendingApproval(true);
+        return;
+      }
       const { access_token, refresh_token, user } = result.data;
       await login(access_token, refresh_token, user);
       navigate("/dashboard", { replace: true });
@@ -110,6 +115,20 @@ export default function Register() {
   // ---------------------------------------------------------------------------
   // OTP Screen
   // ---------------------------------------------------------------------------
+  if (pendingApproval) {
+    return (
+      <AuthLayout
+        icon={Mail}
+        title="Email verified"
+        subtitle="An administrator needs to approve your account before you can sign in."
+      >
+        <Link to="/login" className="block text-center text-primary font-medium hover:underline">
+          Back to log in
+        </Link>
+      </AuthLayout>
+    );
+  }
+
   if (showOtp) {
     return (
       <AuthLayout

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useOutletContext, Link, Navigate } from "react-router-dom";
+import { useOutletContext, Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,9 +11,8 @@ import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis,
   CartesianGrid, Tooltip, ResponsiveContainer
 } from "recharts";
-import { getAgencyMetrics } from "@/lib/orgData";
 import { getAgencyMetrics as getDemoMetrics } from "@/lib/platformStore";
-import { tokenStorage, apiClient } from "@/api/apiClient";
+import { apiClient } from "@/api/apiClient";
 
 // ─── Chart data (static — not org-specific) ───────────────────────────────────
 const TREND_DATA = [
@@ -74,11 +73,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (isSuperAdmin) {
-      fetch('/api/v1/dashboard/superadmin', {
-        headers: { 'Authorization': `Bearer ${tokenStorage.getAccessToken()}` }
-      })
-      .then(res => res.json())
-      .then(data => {
+      apiClient.get('/dashboard/superadmin')
+      .then(({ data }) => {
         if (data.success) {
           setSuperAdminMetrics(data.data);
         }
@@ -89,11 +85,8 @@ export default function Dashboard() {
     }
 
     if (isManager) {
-      fetch('/api/v1/dashboard/manager', {
-        headers: { 'Authorization': `Bearer ${tokenStorage.getAccessToken()}` }
-      })
-      .then(res => res.json())
-      .then(data => {
+      apiClient.get('/dashboard/manager')
+      .then(({ data }) => {
         if (data.success) {
           setMetrics(data.data);
           setActivity(data.data.recentActivity || []);
@@ -176,13 +169,13 @@ export default function Dashboard() {
   });
 
   const kpis = metrics ? [
-    { label: "Active Learners",       value: String(metrics.total),          icon: Users,         bg: "bg-blue-600",    delta: "+2",     deltaLabel: "this week",    trend: "up"   },
-    { label: "Fully Compliant Staff", value: String(metrics.fullyCompliant), icon: CheckCircle2,  bg: "bg-emerald-600", delta: "+1",     deltaLabel: "this month",   trend: "up"   },
+    { label: "Active Users",          value: String(metrics.total),          icon: Users,         bg: "bg-blue-600",    delta: "",       deltaLabel: "in your organisation", trend: "up" },
+    { label: "Fully Compliant Staff", value: String(metrics.fullyCompliant), icon: CheckCircle2,  bg: "bg-emerald-600", delta: "",       deltaLabel: "right now",    trend: "up"   },
     { label: "Certificates Expiring", value: String(metrics.expiring),       icon: AlertTriangle, bg: "bg-amber-500",   delta: "90",     deltaLabel: "days or less", trend: "warn" },
-    { label: "Expired / Overdue",     value: String(metrics.expired),        icon: Clock,         bg: "bg-red-500",     delta: "urgent", deltaLabel: "action needed",trend: "down" },
-    { label: "High Risk Staff",       value: String(metrics.highRisk),       icon: AlertTriangle, bg: "bg-rose-600",    delta: "urgent", deltaLabel: "action needed",trend: "down" },
-    { label: "Compliance %",          value: `${metrics.avgCompliance}%`,    icon: TrendingUp,    bg: "bg-emerald-600", delta: "+3%",    deltaLabel: "vs last month",trend: "up"   },
-    { label: "Total CPD Hours",       value: `${metrics.totalCpdHours}h`,    icon: Award,         bg: "bg-violet-600",  delta: "+38h",   deltaLabel: "this month",   trend: "up"   },
+    { label: "Expired / Overdue",     value: String(metrics.expired),        icon: Clock,         bg: "bg-red-500",     delta: "",       deltaLabel: "certificates", trend: "down" },
+    { label: "High Risk Staff",       value: String(metrics.highRisk),       icon: AlertTriangle, bg: "bg-rose-600",    delta: "",       deltaLabel: "need attention", trend: "down" },
+    { label: "Compliance %",          value: `${metrics.avgCompliance}%`,    icon: TrendingUp,    bg: "bg-emerald-600", delta: "",       deltaLabel: "courses completed", trend: "up" },
+    { label: "Total CPD Hours",       value: `${metrics.totalCpdHours}h`,    icon: Award,         bg: "bg-violet-600",  delta: "",       deltaLabel: "recorded",     trend: "up"   },
   ] : [];
 
   if (loading && !isLearner) {
@@ -799,9 +792,11 @@ export default function Dashboard() {
             </div>
             <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{value}</p>
             <div className="flex items-center gap-1">
-              <span className={`text-[11px] font-bold ${trend === "up" ? "text-emerald-600" : trend === "warn" ? "text-amber-600" : "text-red-600"}`}>
-                {trend === "up" ? "↑" : trend === "warn" ? "⚠" : "↓"} {delta}
-              </span>
+              {delta && (
+                <span className={`text-[11px] font-bold ${trend === "up" ? "text-emerald-600" : trend === "warn" ? "text-amber-600" : "text-red-600"}`}>
+                  {trend === "up" ? "↑" : trend === "warn" ? "⚠" : "↓"} {delta}
+                </span>
+              )}
               <span className="text-[11px] text-slate-400">{deltaLabel}</span>
             </div>
           </div>

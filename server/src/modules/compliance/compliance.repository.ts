@@ -1,4 +1,6 @@
 import { prisma } from '../../config/database';
+import { AppError } from '../../shared/errors/AppError';
+import { EmailService } from '../../shared/providers/email/email.service';
 import { Prisma, CertificateStatus } from '@prisma/client';
 import { coursesRepository } from '../courses/courses.repository';
 
@@ -472,14 +474,49 @@ export class ComplianceRepository {
     /**
      * Send reminder to staff for certificate renewal or training
      */
-    async sendReminder(organizationId: string, data: { certificateId?: string; userId?: string; message?: string }) {
+    async sendReminder(organizationId: string, data: { certificateId?: string; userId?: string; courseId?: string; message?: string }) {
+        const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
+        let text = data.message || 'You have training that needs your attention.';
+        const where: Prisma.UserWhereInput = { organization_id: organizationId, status: 'ACTIVE', deleted_at: null };
+
         if (data.certificateId) {
-            await prisma.cPDCertificate.findFirst({
+            const cert = await prisma.cPDCertificate.findFirst({
                 where: { id: data.certificateId, organization_id: organizationId }
             });
+            if (!cert) throw new AppError('Certificate not found in this organization', 404, 'NOT_FOUND');
+            where.id = cert.user_id;
+            const expiry = cert.expiry_date
+                ? new Date(cert.expiry_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+                : null;
+            const expired = cert.expiry_date && cert.expiry_date < new Date();
+            text = `Your certificate "${cert.title}" ${expiry ? `${expired ? 'expired' : 'expires'} on ${expiry}` : 'needs renewing'}. Please sign in to renew your training.`;
+        } else if (data.userId) {
+            where.id = data.userId;
+        } else if (data.courseId) {
+            const course = await prisma.course.findFirst({ where: { id: data.courseId, organization_id: organizationId } });
+            if (!course) throw new AppError('Course not found in this organisation', 404, 'NOT_FOUND');
+            where.course_enrolments = { none: { course_id: course.id, status: 'COMPLETED' } };
+            text = `You have not yet completed the mandatory course "${course.title}". Please sign in to complete it.`;
+        } else {
+            throw new AppError('Choose who to remind', 400, 'BAD_REQUEST');
         }
 
-        return { success: true, message: 'Reminder sent successfully' };
+        const users = await prisma.user.findMany({ where, select: { email: true, full_name: true } });
+        if (users.length === 0) throw new AppError('There is no active user to remind', 404, 'NOT_FOUND');
+
+        const emailService = new EmailService();
+        let sent = 0;
+        for (const user of users) {
+            try {
+                await emailService.sendTrainingReminderEmail(user.email, user.full_name, org?.name, text);
+                sent++;
+            } catch {
+                // Already logged by the email service; keep going with the others
+            }
+        }
+        if (sent === 0) throw new AppError('The reminder email could not be sent', 502, 'EMAIL_FAILED');
+
+        return { success: true, sent, failed: users.length - sent };
     }
 
     /**
@@ -491,7 +528,7 @@ export class ComplianceRepository {
         });
 
         if (!cert) {
-            throw new Error('Certificate not found in this organization');
+            throw new AppError('Certificate not found in this organization', 404, 'NOT_FOUND');
         }
 
         const now = new Date();
@@ -515,9 +552,10 @@ export class ComplianceRepository {
     }
 
     /**
-     * Assign training to user in real-time (only using published courses belonging to the organisation)
+     * Assign a published course of this organisation to one user, or to everyone active who does not have it yet.
+     * Existing enrolments are left as they are, so nobody loses progress.
      */
-    async assignTraining(organizationId: string, data: { userId: string; courseId?: string; title?: string; category?: string }) {
+    async assignTraining(organizationId: string, data: { userId?: string; courseId?: string; title?: string; category?: string }) {
         const validCourseWhere = await coursesRepository.getValidOrgCourseWhere(organizationId, { publishedOnly: true });
         let courseId = data.courseId;
 
@@ -529,7 +567,7 @@ export class ComplianceRepository {
                 },
             });
             if (!validCourse) {
-                throw new Error('Course not found or not published in this organisation');
+                throw new AppError('Course not found or not published in this organisation', 404, 'NOT_FOUND');
             }
         } else {
             const existingCourse = await prisma.course.findFirst({
@@ -541,46 +579,49 @@ export class ComplianceRepository {
             });
 
             if (!existingCourse) {
-                throw new Error('No published course found in this organisation to assign');
+                throw new AppError('No matching published course was found in this organisation', 404, 'NOT_FOUND');
             }
             courseId = existingCourse.id;
         }
 
-        // Upsert CourseEnrolment
-        const enrolment = await prisma.courseEnrolment.upsert({
+        const users = await prisma.user.findMany({
             where: {
-                course_id_user_id: {
-                    course_id: courseId,
-                    user_id: data.userId
-                }
-            },
-            update: {
-                status: 'ENROLLED',
-                progress_percent: 0,
-                updated_at: new Date()
-            },
-            create: {
                 organization_id: organizationId,
-                course_id: courseId,
-                user_id: data.userId,
-                status: 'ENROLLED',
-                progress_percent: 0
-            }
+                status: 'ACTIVE',
+                deleted_at: null,
+                ...(data.userId ? { id: data.userId } : {}),
+            },
+            select: { id: true },
+        });
+        if (users.length === 0) {
+            throw new AppError('User not found in this organisation', 404, 'NOT_FOUND');
+        }
+
+        const { count } = await prisma.courseEnrolment.createMany({
+            data: users.map((user) => ({
+                organization_id: organizationId,
+                course_id: courseId as string,
+                user_id: user.id,
+                status: 'ENROLLED' as const,
+                progress_percent: 0,
+            })),
+            skipDuplicates: true,
         });
 
-        return enrolment;
+        return { assigned: count, already_assigned: users.length - count };
     }
 
     /**
      * Standard Compliance Record methods
      */
-    async findAll(organizationId: string, filter?: { type?: string; status?: string; priority?: string; carerId?: string }) {
+    async findAll(organizationId: string, filter?: { type?: string; status?: string; priority?: string; carerId?: string; userId?: string }) {
         const where: Prisma.ComplianceRecordWhereInput = { organization_id: organizationId };
 
         if (filter?.type) where.type = filter.type as any;
         if (filter?.status) where.status = filter.status as any;
         if (filter?.priority) where.priority = filter.priority as any;
         if (filter?.carerId) where.carer_id = filter.carerId;
+        if (filter?.userId) where.OR = [{ assigned_to_id: filter.userId }, { carer_id: filter.userId }];
 
         return prisma.complianceRecord.findMany({
             where,

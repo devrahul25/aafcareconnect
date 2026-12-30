@@ -1,5 +1,6 @@
 import { RolesRepository } from './roles.repository';
 import { permissionService } from '../auth/permission.service';
+import { prisma } from '../../config/database';
 
 export class RolesService {
   static async getRoles(organization_id?: string) {
@@ -79,6 +80,9 @@ export class RolesService {
   }
 
   static async deleteRole(id: string, organization_id: string) {
-    return RolesRepository.deleteRole(id, organization_id);
+    const holders = await prisma.userRole.findMany({ where: { role_id: id }, select: { user_id: true } });
+    const deleted = await RolesRepository.deleteRole(id, organization_id);
+    await Promise.all(holders.map((h) => permissionService.invalidatePermissions(h.user_id)));
+    return deleted;
   }
 }

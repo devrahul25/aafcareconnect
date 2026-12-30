@@ -3,13 +3,14 @@ import { createPortal } from "react-dom";
 import { Search, Plus, Building2, MoreHorizontal, Edit, Trash2, Archive, ArchiveRestore } from "lucide-react";
 import { Link } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
-import { tokenStorage } from "@/api/apiClient";
+import { apiClient } from "@/api/apiClient";
 import EditOrganisationModal from "@/components/admin/EditOrganisationModal";
 
 export default function Organisations() {
   const [search, setSearch] = useState("");
   const [organisations, setOrganisations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
   const [dropdownPos, setDropdownPos] = useState({ top: 0, right: 0, openUp: false });
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -35,13 +36,8 @@ export default function Organisations() {
   }, []);
 
   useEffect(() => {
-    fetch('/api/v1/organizations', {
-      headers: {
-        'Authorization': `Bearer ${tokenStorage.getAccessToken()}`
-      }
-    })
-      .then(res => res.json())
-      .then(data => {
+    apiClient.get('/organizations')
+      .then(({ data }) => {
         if (data.success) {
           setOrganisations(data.data);
         }
@@ -49,6 +45,7 @@ export default function Organisations() {
       })
       .catch(err => {
         console.error("Failed to fetch organisations:", err);
+        setLoadFailed(true);
         setLoading(false);
       });
   }, []);
@@ -57,13 +54,7 @@ export default function Organisations() {
     if (!window.confirm("Are you sure you want to permanently delete this organisation and all its users? This action cannot be undone.")) return;
     
     try {
-      const res = await fetch(`/api/v1/organizations/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${tokenStorage.getAccessToken()}`
-        }
-      });
-      const data = await res.json();
+      const { data } = await apiClient.delete(`/organizations/${id}`);
       if (data.success) {
         setOrganisations(prev => prev.filter(org => org.id !== id));
       } else {
@@ -82,16 +73,8 @@ export default function Organisations() {
     if (!window.confirm(`Are you sure you want to ${action} this organisation? ${action === 'archive' ? 'Users will no longer be able to log in.' : ''}`)) return;
 
     try {
-      const res = await fetch(`/api/v1/organizations/${org.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenStorage.getAccessToken()}`
-        },
-        body: JSON.stringify({ status: newStatus })
-      });
-      const data = await res.json();
-      if (data.success || res.ok) {
+      const { data } = await apiClient.put(`/organizations/${org.id}`, { status: newStatus });
+      if (data.success) {
         setOrganisations(prev => prev.map(o => o.id === org.id ? { ...o, status: newStatus } : o));
       } else {
         alert(data.error || `Failed to ${action} organisation`);
@@ -215,7 +198,7 @@ export default function Organisations() {
                 {filteredOrgs.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                      No organisations found. Create one to get started.
+                      {loadFailed ? "Organisations could not be loaded. Please refresh the page or sign in again." : "No organisations found. Create one to get started."}
                     </td>
                   </tr>
                 )}

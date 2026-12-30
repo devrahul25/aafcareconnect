@@ -37,9 +37,6 @@ export class ComplianceService {
     }
 
     async assignTraining(organizationId: string, data: any) {
-        if (!data.userId) {
-            throw new AppError('userId is required to assign training', 400, 'BAD_REQUEST');
-        }
         return complianceRepository.assignTraining(organizationId, data);
     }
 

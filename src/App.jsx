@@ -1,4 +1,5 @@
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as HotToaster } from "react-hot-toast";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClientInstance } from "@/lib/query-client";
 import { BrowserRouter as Router, Route, Routes, Navigate } from "react-router-dom";
@@ -112,13 +113,13 @@ const AuthenticatedApp = () => {
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/learning-hub" element={<LearningHub />} />
-          <Route path="/cpd-certificates" element={<CPDHub />} />
+          <Route path="/cpd-certificates" element={<PermissionRoute resource="certificates" action="read"><CPDHub /></PermissionRoute>} />
           <Route path="/admin" element={<PermissionRoute resource="admin" action="manage"><Administration /></PermissionRoute>} />
-          <Route path="/pro-passport" element={<ProPassport />} />
-          <Route path="/pro-passport/:memberId" element={<ProPassportMember />} />
+          <Route path="/pro-passport" element={<PermissionRoute resource="compliance" action="read" staffOnly><ProPassport /></PermissionRoute>} />
+          <Route path="/pro-passport/:memberId" element={<PermissionRoute resource="compliance" action="read" staffOnly><ProPassportMember /></PermissionRoute>} />
           <Route path="/professional-passport" element={<ProfessionalPassport />} />
           <Route path="/professional-passport/:memberId" element={<ProPassportMember />} />
-          <Route path="/compliance-hub" element={<ComplianceHub />} />
+          <Route path="/compliance-hub" element={<PermissionRoute resource="compliance" action="read" staffOnly><ComplianceHub /></PermissionRoute>} />
           
           {/* Org Admin Routes */}
           <Route path="/orgadmin/learners" element={<PermissionRoute resource="learners" action="read"><OALearners /></PermissionRoute>} />
@@ -188,6 +189,7 @@ function App() {
           <AuthenticatedApp />
         </Router>
         <Toaster />
+        <HotToaster position="top-right" />
       </QueryClientProvider>
     </AuthProvider>
   );

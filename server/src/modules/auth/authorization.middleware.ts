@@ -60,6 +60,22 @@ export const requireOwnOrganization = (param: string, aliases: string[] = []) =>
   };
 };
 
+const LEARNER_ROLES = new Set(['learner', 'foster_carer', 'carer', 'user']);
+
+/** True when the user holds no role beyond a learner's. Users without any role count as learners. */
+export const isLearnerOnly = (req: Request): boolean => {
+  const roles: any[] = (req as any).user?.user_roles || [];
+  return roles.every((ur) =>
+    LEARNER_ROLES.has(String(ur?.role?.name || 'user').trim().toLowerCase().replace(/[\s-]+/g, '_'))
+  );
+};
+
+/** Refuse learners. MUST be registered after `requireAuth`. */
+export const requireStaff = (req: Request, res: Response, next: NextFunction) => {
+  if (isLearnerOnly(req)) return forbid(res);
+  next();
+};
+
 /**
  * Drop body fields that only super admins may change.
  * MUST be registered after `requireAuth`.

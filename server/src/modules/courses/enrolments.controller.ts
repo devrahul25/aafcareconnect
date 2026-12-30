@@ -4,6 +4,8 @@ import { sendResponse } from '../../shared/utils/response';
 import { enrolmentsService } from './enrolments.service';
 import { prisma } from '../../config/database';
 import { isSuperAdmin as isSuperAdminUser } from '../auth/super-admin.guard';
+import { isLearnerOnly } from '../auth/authorization.middleware';
+import { AppError } from '../../shared/errors/AppError';
 
 export const listEnrolments = asyncHandler(async (req: Request, res: Response) => {
     const requestedOrgId = (req.query.organization_id || req.query.organisation_id) as string | undefined;
@@ -42,6 +44,9 @@ export const listEnrolments = asyncHandler(async (req: Request, res: Response) =
 
 export const getEnrolment = asyncHandler(async (req: Request, res: Response) => {
     const enrolment = await enrolmentsService.getEnrolmentById(req.organizationId!, req.params.id as string);
+    if (isLearnerOnly(req) && enrolment.user_id !== req.user!.id) {
+        throw new AppError('Enrolment not found', 404, 'NOT_FOUND');
+    }
     sendResponse(res, 200, enrolment);
 });
 
@@ -88,7 +93,7 @@ export const deleteEnrolment = asyncHandler(async (req: Request, res: Response) 
 });
 
 export const getStats = asyncHandler(async (req: Request, res: Response) => {
-    const userId = req.query.user_id as string | undefined;
+    const userId = isLearnerOnly(req) ? req.user!.id : (req.query.user_id as string | undefined);
     const stats = await enrolmentsService.getEnrolmentStats(req.organizationId!, userId);
     sendResponse(res, 200, stats);
 });
@@ -97,6 +102,7 @@ export const updateProgress = asyncHandler(async (req: Request, res: Response) =
     const enrolment = await enrolmentsService.updateProgress(
         req.organizationId!,
         req.params.id as string,
+        req.user!.id,
         req.body.progress_percent
     );
     sendResponse(res, 200, enrolment);
@@ -106,6 +112,7 @@ export const completeEnrolment = asyncHandler(async (req: Request, res: Response
     const enrolment = await enrolmentsService.completeEnrolment(
         req.organizationId!,
         req.params.id as string,
+        req.user!.id,
         req.body.score
     );
     sendResponse(res, 200, enrolment);

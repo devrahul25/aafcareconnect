@@ -82,9 +82,10 @@ export class AuthService {
 
   async verifyOtp(email: string, code: string, req?: Request) {
     const user = await AuthRepository.findUserByEmail(email);
-    if (!user) throw new Error('User not found');
+    // Removed and rejected people must not bring their account back this way
+    if (!user || user.deleted_at || user.approved_at) throw new Error('Invalid verification code');
     if (user.email_verified && user.status === 'PENDING_APPROVAL') {
-      throw new Error('Email already verified. Waiting for admin approval.');
+      return { pending: true as const };
     }
     if (user.status === 'ACTIVE') throw new Error('User already verified and approved');
 
@@ -110,7 +111,7 @@ export class AuthService {
 
     // User is verified but needs admin approval
     if (verifiedUser.status === 'PENDING_APPROVAL') {
-      throw new Error('Email verified successfully. Your account is pending admin approval. You will be notified once approved.');
+      return { pending: true as const };
     }
 
     // If user is ACTIVE (shouldn't happen with current flow, but kept for backwards compatibility)
@@ -134,7 +135,7 @@ export class AuthService {
       session_version: verifiedUser.session_version,
     });
 
-    return { access_token, refresh_token: rawRefreshToken, user: verifiedUser };
+    return { pending: false as const, access_token, refresh_token: rawRefreshToken, user: verifiedUser };
   }
 
   async login(idToken: string, req?: Request) {
@@ -211,7 +212,7 @@ export class AuthService {
 
   async resendOtp(email: string, req?: Request) {
     const user = await AuthRepository.findUserByEmail(email);
-    if (!user) return true;
+    if (!user || user.deleted_at || user.approved_at) return true;
     if (user.status === 'ACTIVE') throw new Error('User already verified');
 
     const { code, hashedToken } = OTPUtil.generateOTP();
@@ -249,7 +250,7 @@ export class AuthService {
       }
 
       // Check user status
-      if (oldSession.user.status !== 'ACTIVE' || oldSession.user.organization?.status !== 'ACTIVE') {
+      if (oldSession.user.status !== 'ACTIVE' || oldSession.user.organization?.status === 'SUSPENDED') {
         throw new Error('Account suspended or inactive.');
       }
 
@@ -398,6 +399,14 @@ export class AuthService {
 
     const user = await AuthRepository.findOrCreateSocialUser(decodedToken.email, decodedToken.uid, req);
     const t2 = performance.now();
+
+    if (user.status === 'PENDING_APPROVAL') {
+      throw new Error('Your account is pending admin approval. You will be notified once approved.');
+    }
+
+    if (user.status === 'INACTIVE') {
+      throw new Error('This account is inactive. Please contact your administrator.');
+    }
 
     if (user.status === 'SUSPENDED') {
       throw new Error('Account suspended. Please contact support.');

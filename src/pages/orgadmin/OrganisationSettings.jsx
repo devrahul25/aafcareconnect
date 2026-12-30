@@ -1,23 +1,25 @@
 import React, { useState, useEffect } from "react";
 import PageHeader from "@/components/ui/PageHeader";
-import { Save, Building2, Image as ImageIcon, Mail, Bell, Award, Upload, X, CheckCircle2, ShieldCheck } from "lucide-react";
+import { Save, Building2, Image as ImageIcon, Mail, Award, Upload, X, CheckCircle2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import { toast } from "react-hot-toast";
 
-export default function OrganisationSettings() {
+export default function OrganisationSettings({ orgId }) {
   const { user } = useAuth();
+  // A super admin opens this for another organisation from its workspace
+  const targetOrgId = orgId || user?.organization_id;
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("profile");
 
   const { data, isLoading } = useQuery({
-    queryKey: ['organization', user?.organization_id],
-    queryFn: () => apiClient.get(`/organizations/${user?.organization_id}`).then(res => res.data),
-    enabled: !!user?.organization_id,
+    queryKey: ['organization', targetOrgId],
+    queryFn: () => apiClient.get(`/organizations/${targetOrgId}`).then(res => res.data),
+    enabled: !!targetOrgId,
   });
 
-  const organization = data?.data || {};
+  const organization = data?.data;
 
   const [formData, setFormData] = useState({
     name: "",
@@ -39,7 +41,7 @@ export default function OrganisationSettings() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (organization.id) {
+    if (organization?.id) {
       setFormData({
         name: organization.name || "",
         registration_number: organization.registration_number || "",
@@ -150,14 +152,14 @@ export default function OrganisationSettings() {
         }
       }
 
-      await apiClient.put(`/organizations/${user.organization_id}`, {
+      await apiClient.put(`/organizations/${targetOrgId}`, {
         ...formData,
         logo_url: newLogoUrl,
         certificate_logo_url: newCertificateLogoUrl
       });
 
       toast.success("Settings saved successfully");
-      queryClient.invalidateQueries(['organization', user.organization_id]);
+      queryClient.invalidateQueries({ queryKey: ['organization', targetOrgId] });
       setLogoFile(null);
       setCertificateLogoFile(null);
     } catch (error) {

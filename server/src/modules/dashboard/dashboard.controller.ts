@@ -37,8 +37,9 @@ export const getSuperAdminDashboard = async (req: Request, res: Response): Promi
 
     // 6. User Growth (Last 6 Months)
     const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+    // The day comes first: going back from the 31st would skip the shorter months
     sixMonthsAgo.setDate(1);
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
     sixMonthsAgo.setHours(0, 0, 0, 0);
 
     const users = await prisma.user.findMany({
@@ -50,6 +51,7 @@ export const getSuperAdminDashboard = async (req: Request, res: Response): Promi
     const growthMap: Record<string, number> = {};
     for (let i = 0; i < 6; i++) {
       const d = new Date();
+      d.setDate(1);
       d.setMonth(d.getMonth() - i);
       const monthStr = d.toLocaleString('default', { month: 'short' });
       growthMap[monthStr] = 0;
@@ -375,6 +377,7 @@ export const getOrganizationDashboard = async (req: Request, res: Response): Pro
         expired,
         highRisk,
         avgCompliance,
+        courseCompletions: completedEnrolments,
         totalCpdHours,
         trendData,
         expiryData,

@@ -2,6 +2,7 @@ import { enrolmentsRepository } from './enrolments.repository';
 import { coursesRepository } from './courses.repository';
 import { AppError } from '../../shared/errors/AppError';
 import { prisma } from '../../config/database';
+import { LessonStatus } from '@prisma/client';
 import { computeCertificateExpiry, resolveValidityMonths } from '../../shared/utils/date';
 
 export class EnrolmentsService {
@@ -66,21 +67,98 @@ export class EnrolmentsService {
         return enrolmentsRepository.getEnrolmentStats(organizationId, userId);
     }
 
-    async updateProgress(organizationId: string, id: string, progressPercent: number) {
+    /** Training can only be recorded by the person taking it. */
+    private async getOwnEnrolment(organizationId: string, id: string, userId: string) {
         const enrolment = await this.getEnrolmentById(organizationId, id);
-
-        const updateData: any = { progress_percent: progressPercent };
-
-        // Auto-update status based on progress
-        if (progressPercent > 0 && enrolment.status === 'ENROLLED') {
-            updateData.status = 'IN_PROGRESS';
+        if (enrolment.user_id !== userId) {
+            throw new AppError('Forbidden: This enrolment belongs to someone else', 403, 'AUTH_FORBIDDEN');
         }
-
-        return enrolmentsRepository.update(organizationId, id, updateData);
+        return enrolment;
     }
 
-    async completeEnrolment(organizationId: string, id: string, score: number) {
-        let enrolment = await this.getEnrolmentById(organizationId, id);
+    async updateProgress(organizationId: string, id: string, userId: string, progressPercent: number) {
+        await this.getOwnEnrolment(organizationId, id, userId);
+
+        // Conditional writes, because the player can send progress and completion at the same moment
+        await prisma.courseEnrolment.updateMany({
+            where: { id, organization_id: organizationId, status: { not: 'COMPLETED' } },
+            data: { progress_percent: progressPercent },
+        });
+        if (progressPercent > 0) {
+            await prisma.courseEnrolment.updateMany({
+                where: { id, organization_id: organizationId, status: 'ENROLLED' },
+                data: { status: 'IN_PROGRESS' },
+            });
+        }
+
+        return this.getEnrolmentById(organizationId, id);
+    }
+
+    /**
+     * Checks that every lesson is done and every quiz reached its own pass mark.
+     * Returns the average quiz score, or null when the course has no scored quiz.
+     */
+    private async checkCourseWork(organizationId: string, enrolmentId: string, courseId: string) {
+        const course: any = await coursesRepository.findById(organizationId, courseId);
+        const progress = await prisma.lessonProgress.findMany({ where: { enrolment_id: enrolmentId } });
+        const completed = new Map(
+            progress.filter((p) => p.status === 'COMPLETED').map((p) => [p.lesson_id, p.quiz_score])
+        );
+
+        const sections: any[] = course?.sections || [];
+        const lessons = sections.flatMap((s) => [
+            ...(s.videos || []),
+            ...(s.documents || []),
+            ...(s.rich_text_lessons || []),
+            ...(s.quizzes || []),
+        ]);
+        if (lessons.some((l) => !completed.has(l.id))) {
+            throw new AppError('Please finish every lesson and quiz before completing the course', 409, 'COURSE_INCOMPLETE');
+        }
+
+        const scores: number[] = [];
+        for (const quiz of sections.flatMap((s) => s.quizzes || [])) {
+            const score = completed.get(quiz.id);
+            // Quizzes passed before scores were saved have none
+            if (score === null || score === undefined) continue;
+            if (score < (quiz.pass_mark || course.pass_mark || 80)) {
+                throw new AppError(`You need to pass "${quiz.title}" to complete the course`, 409, 'QUIZ_NOT_PASSED');
+            }
+            scores.push(score);
+        }
+        return scores.length ? Math.round(scores.reduce((sum, s) => sum + s, 0) / scores.length) : null;
+    }
+
+    /** Finishing a course again must not renew its certificate, unless that has expired. */
+    private async findCurrentCompletion(organizationId: string, enrolment: any) {
+        if (enrolment.status !== 'COMPLETED') return null;
+        const course = enrolment.course;
+        const titles = [course?.certificate_title, course?.title].filter(Boolean).map((t: string) => t.trim());
+        const certificate = await prisma.cPDCertificate.findFirst({
+            where: {
+                organization_id: organizationId,
+                user_id: enrolment.user_id,
+                OR: titles.map((title) => ({ title: { equals: title, mode: 'insensitive' as const } })),
+            },
+        });
+        const expiry =
+            certificate?.expiry_date ||
+            (enrolment.completed_date
+                ? computeCertificateExpiry(new Date(enrolment.completed_date), course?.expiry_months)
+                : null);
+        if (expiry && expiry < new Date()) return null;
+        return {
+            ...enrolment,
+            validity_months: course ? resolveValidityMonths(course.expiry_months) : 12,
+            issued_certificate: certificate,
+        };
+    }
+
+    async completeEnrolment(organizationId: string, id: string, userId: string, reportedScore: number) {
+        let enrolment = await this.getOwnEnrolment(organizationId, id, userId);
+        const current = await this.findCurrentCompletion(organizationId, enrolment);
+        if (current) return current;
+
         let course = enrolment.course as any;
 
         // Ensure org child course has the latest expiry_months & certificate config from its template
@@ -92,20 +170,20 @@ export class EnrolmentsService {
             }
         }
 
-        const passed = score >= (course?.pass_mark || 80);
+        const score = (await this.checkCourseWork(organizationId, id, enrolment.course_id)) ?? reportedScore;
         const completedAt = new Date();
 
         const updateData: any = {
             progress_percent: 100,
             score,
             completed_date: completedAt,
-            status: passed ? 'COMPLETED' : 'FAILED',
+            status: 'COMPLETED',
         };
 
         const updated = await enrolmentsRepository.update(organizationId, id, updateData);
         let issuedCertificate: any = null;
 
-        if (passed && course && course.certificate_enabled !== false && course.auto_issue !== false) {
+        if (course && course.certificate_enabled !== false && course.auto_issue !== false) {
             const certTitle = (course.certificate_title || course.title || 'Course Certificate').trim();
             const org = await prisma.organization.findUnique({
                 where: { id: organizationId },
@@ -173,8 +251,8 @@ export class EnrolmentsService {
             throw new AppError('Forbidden: You do not have an active enrolment for this course', 403, 'AUTH_FORBIDDEN');
         }
         
-        // Ensure status is active/enrolled, not revoked
-        if (enrolment.status === 'FAILED') {
+        // A failed attempt only closes the course when retakes are turned off
+        if (enrolment.status === 'FAILED' && enrolment.course?.allow_retake === false) {
              throw new AppError('Forbidden: Your enrolment for this course is inactive or failed', 403, 'AUTH_FORBIDDEN');
         }
 
@@ -189,16 +267,13 @@ export class EnrolmentsService {
         return enrolment;
     }
 
-    async updateLessonProgress(organizationId: string, userId: string, courseId: string, data: { lesson_id: string, lesson_type: string, status: string, time_spent?: number, quiz_score?: number }) {
+    async updateLessonProgress(organizationId: string, userId: string, courseId: string, data: { lesson_id: string, lesson_type: string, status: LessonStatus, time_spent?: number, quiz_score?: number }) {
         // First get the enrolment
         const enrolment = await enrolmentsRepository.findByUserAndCourse(organizationId, userId, courseId);
         if (!enrolment) {
             throw new AppError('Forbidden: Enrolment not found', 403, 'AUTH_FORBIDDEN');
         }
 
-        // We use Prisma directly here because it's a specific sub-model update
-        const { prisma } = require('../../config/database');
-        
         // Upsert the lesson progress
         const lessonProgress = await prisma.lessonProgress.upsert({
             where: {
@@ -211,7 +286,7 @@ export class EnrolmentsService {
             update: {
                 status: data.status,
                 time_spent: data.time_spent ? { increment: data.time_spent } : undefined,
-                quiz_score: data.quiz_score ?? null,
+                quiz_score: data.quiz_score ?? undefined,
                 last_viewed_at: new Date(),
                 completed_at: data.status === 'COMPLETED' ? new Date() : undefined,
             },
@@ -227,9 +302,10 @@ export class EnrolmentsService {
             }
         });
 
-        if (enrolment.status === 'ENROLLED') {
-            await enrolmentsRepository.update(organizationId, enrolment.id, { status: 'IN_PROGRESS' });
-        }
+        await prisma.courseEnrolment.updateMany({
+            where: { id: enrolment.id, status: 'ENROLLED' },
+            data: { status: 'IN_PROGRESS' },
+        });
 
         return lessonProgress;
     }

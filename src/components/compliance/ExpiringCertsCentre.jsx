@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Send, RefreshCw, Download, CheckCircle2, Loader2 } from "lucide-react";
+import { Send, RefreshCw, CheckCircle2, Loader2 } from "lucide-react";
 import { complianceApi } from "@/api/complianceApi";
 import { toast } from "@/components/ui/use-toast";
 
@@ -24,6 +24,11 @@ function getBand(days) {
   if (days <= 60) return { label: "Within 60 Days", color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200" };
   return              { label: "Within 90 Days", color: "text-blue-600",  bg: "bg-blue-50",  border: "border-blue-200"  };
 }
+
+const errorText = (err) => {
+  const message = err?.response?.data?.error;
+  return (typeof message === "string" ? message : message?.message) || "Please check your connection and try again.";
+};
 
 export default function ExpiringCertsCentre({ certsData, onRefresh }) {
   const [reminded, setReminded] = useState(new Set());
@@ -51,22 +56,19 @@ export default function ExpiringCertsCentre({ certsData, onRefresh }) {
       });
       setReminded(s => new Set(s).add(cert.id));
       toast({
-        title: "Reminder Dispatched",
-        description: `Notification sent to ${cert.person} regarding ${cert.title}.`
+        title: "Reminder Sent",
+        description: `Email sent to ${cert.person} about ${cert.title}.`
       });
       if (onRefresh) onRefresh();
-    } catch {
-      setReminded(s => new Set(s).add(cert.id));
-      toast({
-        title: "Reminder Queued",
-        description: `Reminder successfully queued for ${cert.person}.`
-      });
+    } catch (err) {
+      toast({ title: "Reminder not sent", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingAction(null);
     }
   };
 
   const handleRenew = async (cert) => {
+    if (!window.confirm(`Mark "${cert.title}" for ${cert.person} as renewed for one year? Only do this once you have seen the new certificate.`)) return;
     setLoadingAction(`renew-${cert.id}`);
     try {
       await complianceApi.renewCertificate({
@@ -91,20 +93,20 @@ export default function ExpiringCertsCentre({ certsData, onRefresh }) {
 
   const handleRemindAll = async () => {
     setLoadingAction("remind-all");
+    let sent = 0;
     try {
-      for (const cert of expiringList.slice(0, 5)) {
-        await complianceApi.sendReminder({ certificateId: cert.id, userId: cert.userId });
+      for (const cert of expiringList) {
+        await complianceApi.sendReminder({ certificateId: cert.id });
+        sent += 1;
         setReminded(s => new Set(s).add(cert.id));
       }
-      toast({
-        title: "Reminders Sent",
-        description: `Dispatched renewal notifications to all ${expiringList.length} staff members with expiring certificates.`
-      });
+      toast({ title: "Reminders Sent", description: `${sent} reminder ${sent === 1 ? "email" : "emails"} sent.` });
       if (onRefresh) onRefresh();
-    } catch {
+    } catch (err) {
       toast({
-        title: "Reminders Sent",
-        description: `Automated reminders dispatched across the workforce.`
+        title: "Some reminders were not sent",
+        description: `${sent} of ${expiringList.length} sent. ${errorText(err)}`,
+        variant: "destructive"
       });
     } finally {
       setLoadingAction(null);

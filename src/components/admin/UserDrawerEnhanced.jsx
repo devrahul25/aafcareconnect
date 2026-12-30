@@ -1,4 +1,4 @@
-import { X, Mail, Shield, Award, BookOpen, TrendingUp, Send, Download, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, Clock, Trash2 } from "lucide-react";
+import { X, Mail, Shield, Award, BookOpen, TrendingUp, Send, ExternalLink, RefreshCw, CheckCircle2, AlertTriangle, Clock, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getProfessionalLevel, fmt, daysUntil } from "@/lib/platformStore";
 import AuditLog from "@/components/admin/AuditLog";
@@ -30,9 +30,16 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [assignError, setAssignError] = useState("");
 
-  const { data: certs = [] } = useQuery({
-    queryKey: ['compliance-records', user?.id],
-    queryFn: () => apiClient.get(`/compliance-records?userId=${user.id}`).then(res => res.data.data || []),
+  const { data: certs = [], isSuccess: certsLoaded } = useQuery({
+    queryKey: ['cpd-certificates', user?.id, orgId || 'current'],
+    queryFn: () => {
+      const params = { user_id: user.id };
+      if (orgId) params.organization_id = orgId;
+      return apiClient.get('/cpd-certificates', { params }).then(res => (res.data.data || []).map(c => {
+        const days = c.expiry_date ? daysUntil(c.expiry_date) : null;
+        return { ...c, expiry: c.expiry_date, status: days === null ? 'valid' : days <= 0 ? 'expired' : days <= 90 ? 'expiring_soon' : 'valid' };
+      }));
+    },
     enabled: !!user?.id
   });
 
@@ -117,6 +124,23 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
     }
   });
 
+  const reminderMutation = useMutation({
+    mutationFn: () => apiClient.post('/compliance/remind', {
+      userId: user.id,
+      ...(orgId ? { organization_id: orgId } : {}),
+      message: 'You have training or certificates that need your attention.'
+    }),
+    onSuccess: () => toast({ title: "Reminder Sent", description: `Email sent to ${user.name}.` }),
+    onError: (err) => {
+      const errData = err.response?.data?.error;
+      toast({
+        title: "Reminder not sent",
+        description: (typeof errData === 'object' ? errData?.message : errData) || "Please check your connection and try again.",
+        variant: "destructive"
+      });
+    }
+  });
+
   if (!user) return null;
 
   const handleAssignCourse = () => {
@@ -128,7 +152,9 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
   const auditEntries = []; // Backend endpoint missing for now
   
   const complianceReasons = certs.filter(c => c.status === 'expired').map(c => `${c.title} has expired.`);
-  if (complianceReasons.length === 0) complianceReasons.push("All mandatory training is up to date.");
+  if (certsLoaded && complianceReasons.length === 0) {
+    complianceReasons.push(certs.length ? "No certificates have expired." : "No certificates on record yet.");
+  }
 
   const level = getProfessionalLevel(user);
   const risk = RISK_CFG[user.riskLevel] || RISK_CFG.low;
@@ -341,11 +367,11 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
                       : <CheckCircle2 size={13} className="text-emerald-500 flex-shrink-0" />}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{c.title}</p>
-                      <p className="text-[10px] text-slate-500">{c.provider} · {fmt(c.expiry)}</p>
+                      <p className="text-[10px] text-slate-500">{c.provider} · {c.expiry ? fmt(c.expiry) : "No expiry"}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className={`text-[10px] font-bold ${c.status === "expired" ? "text-red-600" : c.status === "expiring_soon" ? "text-amber-600" : "text-emerald-600"}`}>
-                        {c.status === "expired" ? "Expired" : `${days}d`}
+                        {c.status === "expired" ? "Expired" : c.expiry ? `${days}d` : "Valid"}
                       </p>
                       {c.mandatory && <span className="text-[8px] text-red-500 font-bold">Mandatory</span>}
                     </div>
@@ -396,7 +422,7 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
 
         {/* Actions footer */}
         <div className="border-t border-slate-100 p-4 space-y-2 flex-shrink-0">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Link to="/professional-passport">
               <button className="w-full h-8 text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 flex items-center justify-center gap-1 transition-colors">
                 <ExternalLink size={10} /> Passport
@@ -407,16 +433,17 @@ export default function UserDrawerEnhanced({ user, orgId, onClose }) {
                 <Shield size={10} /> Compliance
               </button>
             </Link>
-            <button className="h-8 text-[10px] font-semibold bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 flex items-center justify-center gap-1 transition-colors">
-              <Download size={10} /> Report
-            </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => { setInnerTab("courses"); setIsAssigning(true); }} className="h-8 text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-100 flex items-center justify-center gap-1 transition-colors">
               <BookOpen size={10} /> Assign Course
             </button>
-            <button className="h-8 text-[10px] font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 flex items-center justify-center gap-1 transition-colors">
-              <Send size={10} /> Send Reminder
+            <button
+              onClick={() => reminderMutation.mutate()}
+              disabled={reminderMutation.isPending}
+              className="h-8 text-[10px] font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 disabled:opacity-50 flex items-center justify-center gap-1 transition-colors"
+            >
+              <Send size={10} /> {reminderMutation.isPending ? "Sending..." : "Send Reminder"}
             </button>
           </div>
         </div>

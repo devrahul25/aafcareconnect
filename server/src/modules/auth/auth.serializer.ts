@@ -1,6 +1,6 @@
 import { User, UserRole, Role } from '@prisma/client';
 
-type UserWithRoles = User & {
+type UserWithRoles = Omit<User, 'password_hash'> & {
   user_roles?: (UserRole & { role: Role })[];
 };
 

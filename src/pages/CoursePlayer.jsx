@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/api/apiClient";
 import CourseSidebar from "@/components/course/CourseSidebar";
@@ -15,7 +15,6 @@ import { toast } from "@/components/ui/use-toast";
 export default function CoursePlayer() {
   const { user } = useAuth();
   const { courseId } = useParams();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const learnerName = user?.full_name || "Foster Carer";
 
@@ -23,17 +22,7 @@ export default function CoursePlayer() {
   const { data: enrolmentData, isLoading, error } = useQuery({
     queryKey: ['learner-course', courseId],
     queryFn: () => apiClient.get(`/course-enrolments/course/${courseId}/learner-view`).then(res => res.data.data),
-    retry: false,
-    onError: (err) => {
-      const errorData = err.response?.data?.error;
-      const errorMsg = typeof errorData === 'string' ? errorData : errorData?.message || "You don't have access to this course.";
-      toast({
-        title: "Access Denied",
-        description: errorMsg,
-        variant: "destructive"
-      });
-      navigate('/learner/learning');
-    }
+    retry: false
   });
 
   // 2. Transform the fetched data into the structure expected by the Player
@@ -132,7 +121,20 @@ export default function CoursePlayer() {
 
   // 4. API Mutations for Progress
   const updateProgressMutation = useMutation({
-    mutationFn: (data) => apiClient.post(`/course-enrolments/course/${courseId}/lesson-progress`, data)
+    mutationFn: (data) => apiClient.post(`/course-enrolments/course/${courseId}/lesson-progress`, data),
+    onError: (_err, data) => {
+      // Not saved, so do not show it as done
+      setCompletedLessons((prev) => {
+        const next = new Set(prev);
+        next.delete(data.lesson_id);
+        return next;
+      });
+      toast({
+        title: "Progress not saved",
+        description: "Please check your connection and try this lesson again.",
+        variant: "destructive"
+      });
+    }
   });
 
   const syncOverallProgressMutation = useMutation({
@@ -147,6 +149,7 @@ export default function CoursePlayer() {
         setIssuedCertificate(completionData.issued_certificate);
       }
       setPassedCourse(true);
+      setShowCertificate(true);
       queryClient.invalidateQueries({ queryKey: ['learner-course', courseId] });
       queryClient.invalidateQueries({ queryKey: ['learner-enrolments'] });
       queryClient.invalidateQueries({ queryKey: ['course-enrolments'] });
@@ -154,6 +157,15 @@ export default function CoursePlayer() {
       queryClient.invalidateQueries({ queryKey: ['cpd-certificates'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
       toast({ title: "Congratulations!", description: "You have completed the course and earned your certificate." });
+    },
+    onError: (err) => {
+      const errorData = err.response?.data?.error;
+      toast({
+        title: "Course not completed yet",
+        description: (typeof errorData === 'string' ? errorData : errorData?.message) || "Please check your connection and try again.",
+        variant: "destructive"
+      });
+      queryClient.invalidateQueries({ queryKey: ['learner-course', courseId] });
     }
   });
 
@@ -167,7 +179,21 @@ export default function CoursePlayer() {
   }
   
   if (!transformedCourse || error) {
-    return null; // Handled by onError redirect
+    const errorData = error?.response?.data?.error;
+    const message =
+      (typeof errorData === 'string' ? errorData : errorData?.message) ||
+      "This course could not be loaded. Please check your connection and try again.";
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md text-center">
+          <h1 className="font-heading font-bold text-xl text-slate-900 mb-2">We couldn't open this course</h1>
+          <p className="text-sm text-slate-600 mb-6">{message}</p>
+          <Link to="/learner/learning" className="inline-flex h-10 px-5 items-center rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-500">
+            Back to My Learning
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   // --- Derived State & Handlers ---
@@ -183,11 +209,12 @@ export default function CoursePlayer() {
   const estimatedTime = remainingMin >= 60 ? `${Math.floor(remainingMin / 60)}h ${remainingMin % 60}m` : `${remainingMin} min`;
 
   const isCurrentLessonCompleted = lesson ? (completedLessons.has(lesson.id) || passedCourse) : false;
-  const isCurrentStepBlocked = Boolean(
-    (lesson?.type === "VIDEO" || lesson?.type === "DOCUMENT") && !isCurrentLessonCompleted
-  );
+  // Text lessons can be moved past freely; videos, documents and quizzes have to be finished first
+  const needsFinishing = (l) =>
+    l?.type === "VIDEO" || l?.type === "DOCUMENT" || (l?.type === "QUIZ" && l.questions?.length > 0);
+  const isCurrentStepBlocked = needsFinishing(lesson) && !isCurrentLessonCompleted;
   const firstBlockedStepPos = allLessons.findIndex(
-    (l) => (l.type === "VIDEO" || l.type === "DOCUMENT") && !completedLessons.has(l.id) && !passedCourse
+    (l) => needsFinishing(l) && !completedLessons.has(l.id) && !passedCourse
   );
   const lockedAfterIndex = firstBlockedStepPos === -1 ? Infinity : firstBlockedStepPos;
 
@@ -218,72 +245,78 @@ export default function CoursePlayer() {
     return false;
   };
 
-  const completeCurrentLesson = () => {
-    if (!lesson || completedLessons.has(lesson.id)) return;
+  /** Saves the current lesson as done and returns the updated list of finished lessons. */
+  const saveCurrentLesson = (quizScore) => {
+    const done = new Set(completedLessons);
+    if (!lesson) return { done, saved: Promise.resolve() };
+    done.add(lesson.id);
+    setCompletedLessons(done);
 
-    // Optimistic UI Update
-    const newSet = new Set(completedLessons).add(lesson.id);
-    setCompletedLessons(newSet);
-
-    const newProgress = Math.min(100, Math.round((newSet.size / totalLessons) * 100));
-
-    // Sync to backend
-    updateProgressMutation.mutate({
+    const saved = updateProgressMutation.mutateAsync({
       lesson_id: lesson.id,
       lesson_type: lesson.type,
-      status: 'COMPLETED'
+      status: 'COMPLETED',
+      ...(quizScore === undefined ? {} : { quiz_score: quizScore })
     });
-
-    if (enrolmentData?.id) {
-      syncOverallProgressMutation.mutate(newProgress);
+    if (enrolmentData?.id && !passedCourse) {
+      syncOverallProgressMutation.mutate(Math.min(100, Math.round((done.size / totalLessons) * 100)));
     }
+    return { done, saved };
+  };
 
-    if (newSet.size >= totalLessons && !passedCourse) {
-      setPassedCourse(true);
-      if (enrolmentData?.id) {
-        completeCourseMutation.mutate(lastQuizScore);
-      }
+  /** Asks the server to complete the course. It checks the saved lessons, so those have to arrive first. */
+  const completeCourse = async (saved, score) => {
+    if (passedCourse) {
+      setShowCertificate(true);
+      return;
     }
+    if (!enrolmentData?.id || completeCourseMutation.isPending) return;
+    try {
+      await saved;
+    } catch {
+      return; // The learner has already been told
+    }
+    completeCourseMutation.mutate(score);
+  };
+
+  const isEveryLessonDone = (done) => allLessons.every((l) => done.has(l.id));
+
+  const goToFirstUnfinished = (done) => {
+    const next = allLessons.find((l) => !done.has(l.id));
+    if (!next) return;
+    setShowCertificate(false);
+    setCurrentModuleIdx(next._mi);
+    setCurrentLessonIdx(next._li);
+    toast({ title: "Almost there", description: "Please finish this lesson to complete the course." });
+  };
+
+  const completeCurrentLesson = () => {
+    if (!lesson || completedLessons.has(lesson.id)) return;
+    const { done, saved } = saveCurrentLesson();
+    // A failed save is reported by the mutation itself
+    saved.catch(() => {});
+    if (isEveryLessonDone(done) && !passedCourse) completeCourse(saved, lastQuizScore);
   };
 
   const finishCourse = () => {
     if (isCurrentStepBlocked) return;
-    if (lesson && !completedLessons.has(lesson.id)) {
-      const newSet = new Set(completedLessons).add(lesson.id);
-      setCompletedLessons(newSet);
-      const newProgress = Math.min(100, Math.round((newSet.size / totalLessons) * 100));
-
-      updateProgressMutation.mutate({
-        lesson_id: lesson.id,
-        lesson_type: lesson.type,
-        status: 'COMPLETED'
-      });
-
-      if (enrolmentData?.id) {
-        syncOverallProgressMutation.mutate(newProgress);
-      }
-
-      if (newSet.size >= totalLessons && !passedCourse) {
-        setPassedCourse(true);
-        if (enrolmentData?.id) {
-          completeCourseMutation.mutate(lastQuizScore);
-        }
-      }
-    } else if (!passedCourse && completedLessons.size >= totalLessons) {
-      setPassedCourse(true);
-      if (enrolmentData?.id) {
-        completeCourseMutation.mutate(lastQuizScore);
-      }
+    if (passedCourse) {
+      setShowCertificate(true);
+      return;
     }
-    setShowCertificate(true);
+    const alreadyDone = !lesson || completedLessons.has(lesson.id);
+    const { done, saved } = alreadyDone
+      ? { done: completedLessons, saved: Promise.resolve() }
+      : saveCurrentLesson();
+    saved.catch(() => {});
+    if (isEveryLessonDone(done)) completeCourse(saved, lastQuizScore);
+    else goToFirstUnfinished(done);
   };
 
   const markComplete = () => {
     if (!lesson || isCurrentStepBlocked) return;
-    completeCurrentLesson();
-    if (isLast) {
-      setShowCertificate(true);
-    }
+    if (isLast) finishCourse();
+    else completeCurrentLesson();
   };
 
   const goPrev = () => {
@@ -310,42 +343,21 @@ export default function CoursePlayer() {
       finishCourse();
       return;
     }
+    completeCurrentLesson();
     advanceToNextLesson();
   };
 
   const isFirst = currentModuleIdx === 0 && currentLessonIdx === 0;
-  const isLast = currentModuleIdx === transformedCourse.modules.length - 1 && currentLessonIdx === module.lessons.length - 1;
+  const isLast = Boolean(lesson) && allLessons[allLessons.length - 1]?.id === lesson.id;
 
-  const onPassAssessment = async (score = 100) => {
+  const onPassAssessment = (score = 100) => {
     setLastQuizScore(score);
+    const { done, saved } = saveCurrentLesson(score);
+    saved.catch(() => {});
 
-    const newSet = new Set(completedLessons);
-    if (lesson) {
-      newSet.add(lesson.id);
-      setCompletedLessons(newSet);
-      updateProgressMutation.mutate({
-        lesson_id: lesson.id,
-        lesson_type: lesson.type,
-        status: 'COMPLETED',
-        quiz_score: score
-      });
-    }
-
-    const newProgress = Math.min(100, Math.round((newSet.size / totalLessons) * 100));
-    if (enrolmentData?.id) {
-      syncOverallProgressMutation.mutate(newProgress);
-    }
-
-    const allDone = newSet.size >= totalLessons;
-    if (allDone || isLast) {
-      setPassedCourse(true);
-      setShowCertificate(true);
-      if (enrolmentData?.id) {
-        completeCourseMutation.mutate(score);
-      }
-    } else {
-      advanceToNextLesson();
-    }
+    if (isEveryLessonDone(done)) completeCourse(saved, score);
+    else if (isLast) goToFirstUnfinished(done);
+    else advanceToNextLesson();
   };
 
   // Right panel (notes / journal / resources) for every non-assessment lesson
@@ -389,7 +401,6 @@ export default function CoursePlayer() {
     if (lesson.uiType === "assessment") {
       const wouldCompleteCourse =
         passedCourse ||
-        isLast ||
         completedLessons.size >= totalLessons - (isCurrentLessonCompleted ? 0 : 1);
 
       return (
@@ -403,8 +414,7 @@ export default function CoursePlayer() {
           onPass={onPassAssessment}
           onContinue={() => {
             if (wouldCompleteCourse) {
-              setPassedCourse(true);
-              setShowCertificate(true);
+              finishCourse();
             } else {
               advanceToNextLesson();
             }
@@ -447,7 +457,7 @@ export default function CoursePlayer() {
           isCompleted={isCurrentLessonCompleted}
           disableNext={isCurrentStepBlocked || showCertificate}
           disableMarkComplete={isCurrentStepBlocked}
-          lockLabel={lesson?.type === "DOCUMENT" ? "Scroll PDF to End" : "Watch Full Video"}
+          lockLabel={lesson?.type === "DOCUMENT" ? "Scroll PDF to End" : lesson?.type === "QUIZ" ? "Pass the Quiz" : "Watch Full Video"}
           onPrev={goPrev}
           onNext={goNext}
           onMarkComplete={markComplete}

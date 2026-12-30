@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Loader2, Mail, User, Phone, Briefcase, Calendar, Users, Target, CheckCircle2, ChevronRight, ChevronLeft, ShieldAlert } from 'lucide-react';
+import { X, Loader2, Mail, User, Phone, Briefcase, Calendar, CheckCircle2, ChevronRight, ChevronLeft, ShieldAlert } from 'lucide-react';
 import { apiClient } from '@/api/apiClient';
 import toast from 'react-hot-toast';
 
@@ -10,7 +10,7 @@ const STEPS = [
   'Review'
 ];
 
-export default function InviteStaffWizard({ onClose, onSuccess }) {
+export default function InviteStaffWizard({ orgId, onClose, onSuccess }) {
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState({
     full_name: '',
@@ -95,7 +95,7 @@ export default function InviteStaffWizard({ onClose, onSuccess }) {
   const handleSubmit = async () => {
     try {
       setSubmitting(true);
-      const res = await apiClient.post('/users/invite', formData);
+      const res = await apiClient.post('/users/invite', orgId ? { ...formData, organization_id: orgId } : formData);
       toast.success('Staff invited successfully!');
       setSuccessData({
         email: formData.email,

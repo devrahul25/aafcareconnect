@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight, ArrowLeft, Building2, UserCircle, CreditCard, CheckCircle2 } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
-import { tokenStorage, apiClient } from '@/api/apiClient';
+import { apiClient } from '@/api/apiClient';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
 import { Settings, Trash2 } from 'lucide-react';
@@ -88,17 +88,17 @@ export default function CreateOrganisation() {
   const { data: templatesData, isLoading: isLoadingTemplates } = useQuery({
     queryKey: ['templates'],
     queryFn: () => apiClient.get('/templates').then(res => res.data),
-    onSuccess: (data) => {
-      // Auto-check mandatory templates if assigned_template_ids is empty
-      if (formData.assigned_template_ids.length === 0 && data?.data) {
-        const mandatoryIds = data.data.filter(t => t.mandatory).map(t => t.id);
-        if (mandatoryIds.length > 0) {
-          setFormData(prev => ({ ...prev, assigned_template_ids: mandatoryIds }));
-        }
-      }
-    }
   });
   const templates = templatesData?.data || [];
+
+  // Start with the mandatory courses ticked
+  useEffect(() => {
+    const mandatoryIds = (templatesData?.data || []).filter(t => t.mandatory).map(t => t.id);
+    if (mandatoryIds.length === 0) return;
+    setFormData(prev =>
+      prev.assigned_template_ids.length === 0 ? { ...prev, assigned_template_ids: mandatoryIds } : prev
+    );
+  }, [templatesData]);
 
 
   const handleNext = () => {
@@ -137,21 +137,10 @@ export default function CreateOrganisation() {
     setSubmitStatus("Creating Organisation...");
     
     try {
-      const response = await fetch('/api/v1/organizations', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenStorage.getAccessToken()}`
-        },
-        body: JSON.stringify(formData)
+      const { data: result } = await apiClient.post('/organizations', formData).catch((err) => {
+        const message = err.response?.data?.error;
+        throw new Error(typeof message === 'string' ? message : 'Failed to create organisation');
       });
-      
-      const result = await response.json();
-      
-      if (!response.ok) {
-        const errorMsg = typeof result.error === 'object' ? JSON.stringify(result.error) : (result.error || 'Failed to create organisation');
-        throw new Error(errorMsg);
-      }
 
       // Simulate sequential loading as requested
       setTimeout(() => setSubmitStatus("Creating Organisation Admin..."), 800);

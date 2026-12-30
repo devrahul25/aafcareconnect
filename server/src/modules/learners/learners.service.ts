@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { EmailService } from '../../shared/providers/email/email.service';
 import { FirebaseAdminService } from '../../shared/providers/identity/firebase-admin.service';
 import { coursesRepository } from '../courses/courses.repository';
+import { permissionService } from '../auth/permission.service';
 
 export interface CreateLearnerDTO {
   first_name: string;
@@ -31,8 +32,21 @@ export interface CreateLearnerDTO {
 
 export class LearnersService {
   static async createLearner(data: CreateLearnerDTO) {
-    const existing = await prisma.user.findUnique({ where: { email: data.email } });
-    if (existing) {
+    data = { ...data, email: data.email.trim().toLowerCase() };
+
+    // Firebase ignores case in emails, so compare the same way
+    const existing = await prisma.user.findFirst({
+      where: { email: { equals: data.email, mode: 'insensitive' } },
+      include: { user_roles: { include: { role: true } } },
+    });
+    // Someone removed earlier from this organisation can be added again, keeping their training history
+    const removed =
+      existing?.deleted_at &&
+      existing.organization_id === data.organization_id &&
+      !existing.user_roles.some((ur) => ur.role.name === 'super_admin')
+        ? existing
+        : null;
+    if (existing && !removed) {
       throw new Error('Email is already registered');
     }
 
@@ -55,17 +69,21 @@ export class LearnersService {
 
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Create User
-      const user = await tx.user.create({
-        data: {
-          email: data.email,
-          full_name: `${data.first_name} ${data.last_name}`.trim(),
-          phone: data.phone,
-          password_hash: passwordHash,
-          firebase_uid: firebaseUid,
-          organization_id: data.organization_id,
-          status: 'ACTIVE',
-        }
-      });
+      const userData = {
+        email: data.email,
+        full_name: `${data.first_name} ${data.last_name}`.trim(),
+        phone: data.phone,
+        password_hash: passwordHash,
+        firebase_uid: firebaseUid,
+        organization_id: data.organization_id,
+        status: 'ACTIVE',
+      };
+      const user = removed
+        ? await tx.user.update({
+            where: { id: removed.id },
+            data: { ...userData, deleted_at: null, user_roles: { deleteMany: {} } },
+          })
+        : await tx.user.create({ data: userData });
 
       // 2. Assign Learner Role (and ensure baseline learner permissions exist)
       let role = await tx.role.findFirst({
@@ -101,6 +119,7 @@ export class LearnersService {
       });
 
       // 3. Create Learner Profile
+      if (removed) await tx.learnerProfile.deleteMany({ where: { user_id: user.id } });
       const profile = await tx.learnerProfile.create({
         data: {
           user_id: user.id,
@@ -136,13 +155,14 @@ export class LearnersService {
           select: { id: true },
         });
         for (const course of validCourses) {
-          await tx.courseEnrolment.create({
-            data: {
+          await tx.courseEnrolment.createMany({
+            data: [{
               organization_id: data.organization_id,
               course_id: course.id,
               user_id: user.id,
               status: 'ENROLLED'
-            }
+            }],
+            skipDuplicates: true,
           });
         }
       }
@@ -162,6 +182,8 @@ export class LearnersService {
 
       return { user, profile, tempPassword, learnerId };
     });
+
+    await permissionService.invalidatePermissions(result.user.id);
 
     // Send Welcome Email
     try {

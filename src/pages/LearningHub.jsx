@@ -6,7 +6,6 @@ import {
   UserPlus, Send, BarChart3, X
 } from "lucide-react";
 import CourseCard from "@/components/course/CourseCard";
-import ContinueLearning from "@/components/learner/ContinueLearning";
 import LearningJourney from "@/components/learner/LearningJourney";
 import AICoach from "@/components/learner/AICoach";
 import SmartProgress from "@/components/learner/SmartProgress";
@@ -158,7 +157,6 @@ export default function LearningHub() {
         }
       />
 
-      <ContinueLearning userName={user?.full_name} />
       <AICoach userName={user?.full_name} />
       <LearningJourney />
 
@@ -365,7 +363,7 @@ function CourseDrawer({ course, onClose }) {
           <button className="flex-1 h-10 text-sm font-semibold bg-white border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-center gap-2">
             <BarChart3 size={14} /> Analytics
           </button>
-          <Link to="/learning-hub/course/sg-2" className="flex-1 h-10 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 transition-colors flex items-center justify-center gap-2">
+          <Link to={`/learning-hub/course/${course.id}`} className="flex-1 h-10 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-500 transition-colors flex items-center justify-center gap-2">
             <Play size={14} /> Start Course
           </Link>
         </div>

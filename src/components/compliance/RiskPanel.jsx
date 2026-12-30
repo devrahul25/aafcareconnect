@@ -17,12 +17,18 @@ const HEAT_LABELS_X = ["People","Process","Cert","Training"];
 const HEAT_LABELS_Y = ["Critical","High","Medium","Low"];
 const HEAT_COLOR = (v) => v >= 4 ? "bg-red-600 text-white" : v >= 3 ? "bg-amber-500 text-white" : v >= 2 ? "bg-yellow-400 text-slate-900" : v >= 1 ? "bg-emerald-200 text-emerald-900" : "bg-slate-100 text-slate-400";
 
+const errorText = (err) => {
+  const message = err?.response?.data?.error;
+  return (typeof message === "string" ? message : message?.message) || "Please check your connection and try again.";
+};
+
 export default function RiskPanel({ riskItems, onRefresh }) {
   const [loadingItem, setLoadingItem] = useState(null);
   const groups = ["critical","high","medium","low"];
   const itemsList = riskItems || [];
 
   const handleAction = async (r, idx) => {
+    if (r.days < 0 && r.certificateId && !window.confirm(`Mark this certificate for ${r.person} as renewed for one year? Only do this once you have seen the new certificate.`)) return;
     setLoadingItem(idx);
     try {
       if (r.days < 0 && r.certificateId) {
@@ -30,11 +36,11 @@ export default function RiskPanel({ riskItems, onRefresh }) {
         toast({ title: "Renewed", description: `Statutory certificate renewed for ${r.person}.` });
       } else {
         await complianceApi.sendReminder({ userId: r.userId, message: `Urgent risk item: ${r.issue}` });
-        toast({ title: "Reminder Sent", description: `Risk alert dispatched to ${r.person}.` });
+        toast({ title: "Reminder Sent", description: `Email sent to ${r.person}.` });
       }
       if (onRefresh) onRefresh();
-    } catch {
-      toast({ title: "Action Processed", description: `Notice recorded for ${r.person}.` });
+    } catch (err) {
+      toast({ title: "That did not work", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingItem(null);
     }

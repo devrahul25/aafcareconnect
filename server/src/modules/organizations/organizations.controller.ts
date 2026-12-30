@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../../config/database';
+import { isSuperAdmin } from '../auth/super-admin.guard';
 import bcrypt from 'bcrypt';
 import { v4 as uuidv4 } from 'uuid';
 import { firebaseAuth } from '../../config/firebase';
@@ -59,15 +60,21 @@ export const createOrganization = async (req: Request, res: Response): Promise<v
     name, type, email, phone, website, logo_url, certificate_logo_url,
     address, city, county, country, postcode,
     registration_number, ofsted_number,
-    admin_name, admin_email, admin_phone, admin_job_title,
+    admin_name, admin_phone, admin_job_title,
     plan, trial_or_paid, max_learners, max_staff,
     assigned_template_ids = []
   } = req.body;
+  const admin_email = String(req.body.admin_email || '').trim().toLowerCase();
 
   try {
+    if (!admin_email) {
+      res.status(400).json({ error: 'The administrator email is required.' });
+      return;
+    }
+
     // 1. Validate Email Uniqueness (Organization Admin)
-    const existingUser = await prisma.user.findUnique({
-      where: { email: admin_email }
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: admin_email, mode: 'insensitive' } }
     });
     if (existingUser) {
       res.status(400).json({ error: 'Email already exists for another user.' });
@@ -328,6 +335,40 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
       logo_url, certificate_logo_url, website, address, city, county, country, postcode, registration_number
     } = req.body;
 
+    // The administrator's login email is separate from the contact email, and only a super admin can
+    // change it. It is done first, so a refused change leaves everything else as it was.
+    const { admin_user_id, admin_email } = req.body;
+    if (isSuperAdmin(req) && admin_user_id && typeof admin_email === 'string' && admin_email.trim()) {
+      const cleanEmail = admin_email.trim().toLowerCase();
+      const adminUser = await prisma.user.findFirst({
+        where: {
+          id: String(admin_user_id),
+          organization_id: id as string,
+          deleted_at: null,
+          // Never a super admin: whoever controls the new address could reset the password
+          NOT: { user_roles: { some: { role: { name: 'super_admin' } } } },
+        },
+      });
+
+      if (adminUser && adminUser.email.toLowerCase() !== cleanEmail) {
+        const taken = await prisma.user.findFirst({
+          where: { email: { equals: cleanEmail, mode: 'insensitive' }, id: { not: adminUser.id } },
+        });
+        if (taken) {
+          res.status(409).json({ success: false, error: 'That login email already belongs to another user.' });
+          return;
+        }
+        if (adminUser.firebase_uid) {
+          try {
+            await firebaseAuth.updateUser(adminUser.firebase_uid, { email: cleanEmail });
+          } catch (firebaseErr: any) {
+            if (firebaseErr.code !== 'auth/user-not-found') throw firebaseErr;
+          }
+        }
+        await prisma.user.update({ where: { id: adminUser.id }, data: { email: cleanEmail } });
+      }
+    }
+
     const organization = await prisma.organization.update({
       where: { id: id as string },
       data: {
@@ -346,61 +387,6 @@ export const updateOrganization = async (req: Request, res: Response): Promise<v
         registration_number,
       }
     });
-
-    // Update primary Admin User's email if email was changed
-    if (email && email.trim()) {
-      const cleanEmail = email.trim().toLowerCase();
-      
-      // Find the org admin user (or primary user)
-      // Never a super admin: whoever controls the new address could reset the password
-      let adminUser = await prisma.user.findFirst({
-        where: {
-          organization_id: id as string,
-          NOT: { user_roles: { some: { role: { name: 'super_admin' } } } },
-          user_roles: {
-            some: {
-              role: {
-                name: 'org_admin'
-              }
-            }
-          }
-        },
-        orderBy: { created_at: 'asc' }
-      });
-
-      if (!adminUser) {
-        adminUser = await prisma.user.findFirst({
-          where: {
-            organization_id: id as string,
-            NOT: { user_roles: { some: { role: { name: 'super_admin' } } } },
-          },
-          orderBy: { created_at: 'asc' }
-        });
-      }
-
-      if (adminUser) {
-        // Ensure user is active and not soft-deleted
-        await prisma.user.update({
-          where: { id: adminUser.id },
-          data: {
-            email: cleanEmail,
-            status: 'ACTIVE',
-            deleted_at: null
-          }
-        });
-
-        // Update email in Firebase Auth if user exists
-        if (adminUser.firebase_uid) {
-          try {
-            await firebaseAuth.updateUser(adminUser.firebase_uid, { email: cleanEmail });
-          } catch (firebaseErr: any) {
-            if (firebaseErr.code !== 'auth/user-not-found') {
-              console.error(`Failed to update Firebase email for user ${adminUser.firebase_uid}:`, firebaseErr);
-            }
-          }
-        }
-      }
-    }
 
     if (Array.isArray(assigned_template_ids)) {
       const templateIds: string[] = assigned_template_ids;

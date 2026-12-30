@@ -11,10 +11,10 @@ export default function Learners({ orgId }) {
   const [search, setSearch] = useState("");
   const [selectedLearner, setSelectedLearner] = useState(null);
 
-  const { data: learners = [], isLoading: loading } = useQuery({
+  const { data: learners = [], isLoading: loading, isError } = useQuery({
     queryKey: ['users', { orgId, role: 'learner' }],
     queryFn: async () => {
-      const params = { role: 'learner' };
+      const params = { role: 'learner', limit: 1000 };
       if (orgId) params.organization_id = orgId;
       const res = await apiClient.get('/users', { params });
       return res.data.data || [];
@@ -25,6 +25,30 @@ export default function Learners({ orgId }) {
     refetchInterval: 15000,
   });
 
+  const query = search.trim().toLowerCase();
+  const visibleLearners = learners.filter((l) =>
+    `${l.full_name || ''} ${l.email || ''}`.toLowerCase().includes(query)
+  );
+
+  const exportCsv = () => {
+    const rows = [
+      ["Name", "Email", "Courses completed", "Courses assigned", "Compliance %", "Certificates", "CPD hours"],
+      ...visibleLearners.map((l) => [
+        l.full_name, l.email, l.metrics?.completedCourses || 0, l.metrics?.assignedCourses || 0,
+        l.metrics?.complianceScore || 0, l.metrics?.certificates || 0, l.metrics?.cpdHours || 0,
+      ]),
+    ];
+    // A leading apostrophe stops spreadsheets running a name that starts like a formula
+    const cell = (value) => `"${String(value ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+    const csv = "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "learners.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="p-6 space-y-6 animate-fade-in max-w-[1440px] mx-auto">
       <PageHeader 
@@ -32,11 +56,11 @@ export default function Learners({ orgId }) {
         subtitle="Manage learners, assign training, and view compliance"
         actions={
           <div className="flex items-center gap-2">
-            <button className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center gap-2 transition-colors">
+            <button onClick={exportCsv} disabled={visibleLearners.length === 0} className="h-9 px-4 text-sm font-semibold bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 disabled:opacity-50 flex items-center gap-2 transition-colors">
               <Download size={16} /> Export
             </button>
             <RequirePermission resource="learners" action="create">
-              <Link to="/orgadmin/learners/create" className="h-9 px-4 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 flex items-center gap-2 transition-colors">
+              <Link to={orgId ? `/orgadmin/learners/create?org=${orgId}` : "/orgadmin/learners/create"} className="h-9 px-4 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 flex items-center gap-2 transition-colors">
                 <UserPlus size={16} /> Create Learner
               </Link>
             </RequirePermission>
@@ -79,13 +103,13 @@ export default function Learners({ orgId }) {
                     Loading learners...
                   </td>
                 </tr>
-              ) : learners.length === 0 ? (
+              ) : visibleLearners.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="px-4 py-8 text-center text-slate-500">
-                    No learners found.
+                    {isError ? "Learners could not be loaded. Please refresh the page or sign in again." : "No learners found."}
                   </td>
                 </tr>
-              ) : learners.map((l) => (
+              ) : visibleLearners.map((l) => (
                 <tr key={l.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">

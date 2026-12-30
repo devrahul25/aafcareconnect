@@ -7,8 +7,10 @@ import { Users, Building2, Plus, X,
 import PageHeader from "@/components/ui/PageHeader";
 import UserDrawerEnhanced from "@/components/admin/UserDrawerEnhanced";
 import AuditLog from "@/components/admin/AuditLog";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/api/apiClient";
 import { getWorkforceMembers, getCPDCertificates } from "@/lib/orgData";
-import { DEMO_PLATFORM_USERS, DEMO_PLATFORM_ALERTS, getAgencyMetrics as getDemoMetrics, DEMO_ORGANISATION } from "@/lib/platformStore";
+import { DEMO_PLATFORM_USERS, DEMO_PLATFORM_ALERTS, getAgencyMetrics as getDemoMetrics } from "@/lib/platformStore";
 
 const MODULES = [
   { name: "Dashboard",             phase: 1, enabled: true,  key: "dashboard"      },
@@ -98,8 +100,8 @@ export default function Administration() {
           total: rows.length,
           fullyCompliant: 0,
           highRisk: 0,
-          expiring: certs.filter(c => c.status === "expiring_soon").length,
-          expired:  certs.filter(c => c.status === "expired").length,
+          expiring: certs.filter(c => c.status === "EXPIRING_SOON").length,
+          expired:  certs.filter(c => c.status === "EXPIRED").length,
           avgCompliance: 0,
         });
         setIsDemo(false);
@@ -113,7 +115,12 @@ export default function Administration() {
   }, [organisationId]);
 
   const unread = isDemo ? DEMO_PLATFORM_ALERTS.filter(a => !a.read).length : 0;
-  const orgDisplay = organisation || DEMO_ORGANISATION;
+  const { data: orgData } = useQuery({
+    queryKey: ['organization', organisationId],
+    queryFn: () => apiClient.get(`/organizations/${organisationId}`).then(res => res.data),
+    enabled: !!organisationId,
+  });
+  const orgDisplay = organisation || orgData?.data || {};
 
   const filteredUsers = users.filter(u => {
     const ms = (u.name || u.full_name || "").toLowerCase().includes(search.toLowerCase()) ||

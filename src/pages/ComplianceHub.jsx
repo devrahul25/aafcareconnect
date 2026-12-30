@@ -18,6 +18,8 @@ import RiskPanel from "@/components/compliance/RiskPanel";
 import AlertCentre from "@/components/compliance/AlertCentre";
 import ComplianceAIAssistant from "@/components/compliance/ComplianceAIAssistant";
 import ExecutiveDashboard from "@/components/compliance/ExecutiveDashboard";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/api/apiClient";
 import { complianceApi } from "@/api/complianceApi";
 import { useAuth } from "@/lib/AuthContext";
 import { toast } from "@/components/ui/use-toast";
@@ -39,8 +41,13 @@ export default function ComplianceHub() {
   const context = useOutletContext() || {};
   const { user: authUser, organisationId: authOrgId, organisation: authOrg } = useAuth();
 
-  const activeOrgId = context.organisationId || authOrgId || authUser?.organization_id || "233bdbbc-413b-44f4-b6f4-72394de4e22a";
-  const orgName = context.organisation?.name || authOrg?.name || "Shining Stars Fostering Agency";
+  const activeOrgId = context.organisationId || authOrgId || authUser?.organization_id;
+  const { data: orgData } = useQuery({
+    queryKey: ['organization', activeOrgId],
+    queryFn: () => apiClient.get(`/organizations/${activeOrgId}`).then(res => res.data),
+    enabled: !!activeOrgId,
+  });
+  const orgName = context.organisation?.name || authOrg?.name || orgData?.data?.name || "your organisation";
 
   const [tab, setTab] = useState("dashboard");
   const [selectedStaff, setSelectedStaff] = useState(null);
@@ -51,7 +58,7 @@ export default function ComplianceHub() {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [isDemo, setIsDemo] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const loadRealTimeData = useCallback(async (isSilent = false) => {
     try {
@@ -71,9 +78,11 @@ export default function ComplianceHub() {
       let loadedTraining = [];
       let loadedAlerts = [];
 
-      if (summaryRes.status === "fulfilled" && summaryRes.value) {
-        loadedKpis = summaryRes.value;
+      // Never guess a compliance score: without the real one, say so
+      if (summaryRes.status !== "fulfilled" || !summaryRes.value) {
+        throw summaryRes.reason || new Error("No compliance summary");
       }
+      loadedKpis = summaryRes.value;
       if (staffRes.status === "fulfilled" && Array.isArray(staffRes.value)) {
         loadedStaff = staffRes.value;
       }
@@ -87,41 +96,15 @@ export default function ComplianceHub() {
         loadedAlerts = alertsRes.value;
       }
 
-      setKpis(loadedKpis || {
-        agencyScore: 100,
-        fullyCompliant: loadedStaff.length,
-        totalStaff: loadedStaff.length,
-        expiring: 0,
-        overdueCerts: 0,
-        renewalsDue: 0,
-        highRisk: 0,
-        unreadAlerts: 0,
-        deptCompliance: [],
-        liveRisks: [{ level: "low", dot: "bg-emerald-500", text: "text-emerald-700", label: "All registered staff and certificates are in good standing." }]
-      });
+      setKpis(loadedKpis);
+      setLoadError(false);
       setStaffRows(loadedStaff);
       setExpiringCerts(loadedCerts);
       setMandatoryTraining(loadedTraining);
       setAlerts(loadedAlerts);
-      setIsDemo(false);
     } catch (err) {
       console.error("Failed to load real-time compliance data:", err);
-      setKpis({
-        agencyScore: 100,
-        fullyCompliant: 0,
-        totalStaff: 0,
-        expiring: 0,
-        overdueCerts: 0,
-        renewalsDue: 0,
-        highRisk: 0,
-        unreadAlerts: 0,
-        deptCompliance: [],
-        liveRisks: [{ level: "low", dot: "bg-emerald-500", text: "text-emerald-700", label: "All registered staff and certificates are in good standing." }]
-      });
-      setStaffRows([]);
-      setExpiringCerts({ expiring: [], expired: [] });
-      setMandatoryTraining([]);
-      setAlerts([]);
+      setLoadError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -136,10 +119,10 @@ export default function ComplianceHub() {
   const handleGenerateReport = () => {
     try {
       const doc = new jsPDF({ unit: "mm", format: "a4" });
-      const currentScore = kpis?.agencyScore ?? 91;
-      const staffTotal = staffRows.length || 8;
-      const compliantTotal = kpis?.fullyCompliant ?? 6;
-      const highRiskTotal = kpis?.highRisk ?? 2;
+      const currentScore = kpis.agencyScore;
+      const staffTotal = staffRows.length;
+      const compliantTotal = kpis.fullyCompliant;
+      const highRiskTotal = kpis.highRisk;
 
       doc.setFillColor(15, 23, 42);
       doc.rect(0, 0, 210, 50, "F");
@@ -187,6 +170,23 @@ export default function ComplianceHub() {
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
         <p className="text-sm font-semibold text-slate-600">Fetching live compliance intelligence...</p>
         <p className="text-xs text-slate-400">Syncing certificates, statutory training & risk telemetry</p>
+      </div>
+    );
+  }
+
+  if (loadError && !kpis) {
+    return (
+      <div className="flex flex-col items-center justify-center h-80 text-center p-6">
+        <AlertTriangle className="w-8 h-8 text-amber-500 mb-3" />
+        <h1 className="text-lg font-bold text-slate-900 mb-1">Compliance data could not be loaded</h1>
+        <p className="text-sm text-slate-500 mb-5">Please try again. If it keeps happening, sign out and back in.</p>
+        <button
+          onClick={() => loadRealTimeData(false)}
+          disabled={refreshing}
+          className="h-10 px-5 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500 disabled:opacity-50"
+        >
+          Try again
+        </button>
       </div>
     );
   }
@@ -252,7 +252,7 @@ export default function ComplianceHub() {
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
-        <KpiCard title="Compliance Score"      value={`${agencyScore}%`} icon={Shield}        iconBg="bg-emerald-600" delta={3}  deltaLabel="+3% this month" />
+        <KpiCard title="Compliance Score"      value={`${agencyScore}%`} icon={Shield}        iconBg="bg-emerald-600" />
         <KpiCard title="Fully Compliant Staff" value={fullyCompliant}    icon={Users}         iconBg="bg-blue-600"    />
         <KpiCard title="Certs Expiring"        value={expiring}          icon={Clock}         iconBg="bg-amber-500"   />
         <KpiCard title="Expired / Overdue"     value={overdueCerts}      icon={AlertTriangle} iconBg="bg-red-600"     />

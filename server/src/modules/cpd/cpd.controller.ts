@@ -4,13 +4,23 @@ import { asyncHandler } from '../../shared/utils/asyncHandler';
 import { sendResponse } from '../../shared/utils/response';
 import { CertificateStatus } from '@prisma/client';
 import { computeCertificateExpiry } from '../../shared/utils/date';
+import { AuthenticatedRequest } from '../auth/auth.middleware';
+import { authorizationService } from '../auth/authorization.service';
+import { targetOrganizationId } from '../auth/super-admin.guard';
+import { isLearnerOnly } from '../auth/authorization.middleware';
+
+/** Learners only see their own certificates, and so does anyone without permission to read them. */
+const ownCertificatesOnly = async (req: Request) =>
+    isLearnerOnly(req) ||
+    !(await authorizationService.can(req as unknown as AuthenticatedRequest, 'certificates', 'read'));
 
 export const listCertificates = asyncHandler(async (req: Request, res: Response) => {
-    const orgId = req.organizationId!;
+    const orgId = targetOrganizationId(req);
     const { user_id, status } = req.query;
 
     const where: any = { organization_id: orgId };
     if (user_id) where.user_id = user_id as string;
+    if (await ownCertificatesOnly(req)) where.user_id = req.user!.id;
     if (status) where.status = status as CertificateStatus;
 
     const certs = await prisma.cPDCertificate.findMany({
@@ -25,10 +35,10 @@ export const listCertificates = asyncHandler(async (req: Request, res: Response)
 });
 
 export const getCertificate = asyncHandler(async (req: Request, res: Response) => {
-    const orgId = req.organizationId!;
+    const orgId = targetOrganizationId(req);
     const id = req.params.id as string;
     const cert = await prisma.cPDCertificate.findFirst({
-        where: { id, organization_id: orgId },
+        where: { id, organization_id: orgId, ...((await ownCertificatesOnly(req)) ? { user_id: req.user!.id } : {}) },
         include: { user: { select: { id: true, full_name: true, email: true } } }
     });
 
@@ -40,8 +50,16 @@ export const getCertificate = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const createCertificate = asyncHandler(async (req: Request, res: Response) => {
-    const orgId = req.organizationId!;
+    const orgId = targetOrganizationId(req);
     const { user_id, title, provider, category, issue_date, expiry_date, cpd_hours, certificate_url } = req.body;
+
+    const holder = await prisma.user.findFirst({
+        where: { id: String(user_id || ''), organization_id: orgId },
+        select: { id: true }
+    });
+    if (!holder) {
+        return res.status(404).json({ success: false, error: 'User not found in this organisation' });
+    }
 
     const now = new Date();
     const expiry = expiry_date ? new Date(expiry_date) : null;
@@ -56,7 +74,7 @@ export const createCertificate = asyncHandler(async (req: Request, res: Response
     const cert = await prisma.cPDCertificate.create({
         data: {
             organization_id: orgId,
-            user_id,
+            user_id: holder.id,
             title,
             provider,
             category,
@@ -74,7 +92,7 @@ export const createCertificate = asyncHandler(async (req: Request, res: Response
 });
 
 export const updateCertificate = asyncHandler(async (req: Request, res: Response) => {
-    const orgId = req.organizationId!;
+    const orgId = targetOrganizationId(req);
     const id = req.params.id as string;
     const { title, provider, category, issue_date, expiry_date, cpd_hours, status, verified, certificate_url } = req.body;
 
@@ -83,7 +101,10 @@ export const updateCertificate = asyncHandler(async (req: Request, res: Response
     if (provider !== undefined) data.provider = provider;
     if (category !== undefined) data.category = category;
     if (issue_date !== undefined) data.issue_date = new Date(issue_date);
-    if (expiry_date !== undefined) {
+    if (expiry_date === null || expiry_date === '') {
+        data.expiry_date = null;
+        data.status = CertificateStatus.VALID;
+    } else if (expiry_date !== undefined) {
         data.expiry_date = new Date(expiry_date);
         const now = new Date();
         const days = Math.ceil((data.expiry_date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -96,6 +117,11 @@ export const updateCertificate = asyncHandler(async (req: Request, res: Response
     if (verified !== undefined) data.verified = verified;
     if (certificate_url !== undefined) data.certificate_url = certificate_url;
 
+    const existing = await prisma.cPDCertificate.findFirst({ where: { id, organization_id: orgId }, select: { id: true } });
+    if (!existing) {
+        return res.status(404).json({ success: false, error: 'Certificate not found' });
+    }
+
     const cert = await prisma.cPDCertificate.update({
         where: { id },
         data,
@@ -106,11 +132,14 @@ export const updateCertificate = asyncHandler(async (req: Request, res: Response
 });
 
 export const deleteCertificate = asyncHandler(async (req: Request, res: Response) => {
-    const orgId = req.organizationId!;
+    const orgId = targetOrganizationId(req);
     const id = req.params.id as string;
-    await prisma.cPDCertificate.delete({
-        where: { id }
+    const { count } = await prisma.cPDCertificate.deleteMany({
+        where: { id, organization_id: orgId }
     });
+    if (count === 0) {
+        return res.status(404).json({ success: false, error: 'Certificate not found' });
+    }
 
     sendResponse(res, 204, null);
 });

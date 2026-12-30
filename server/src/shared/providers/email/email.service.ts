@@ -82,6 +82,22 @@ export class EmailService {
     }
   }
 
+  async sendTrainingReminderEmail(to: string, name: string | null, organization: string | undefined, text: string): Promise<void> {
+    const escape = (value: string) =>
+      value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    try {
+      const loginUrl = env.FRONTEND_URL ? `${env.FRONTEND_URL}/login` : 'https://app.aafcareconnect.com/login';
+      const htmlBody = `<p>Hello ${escape(name || 'there')},</p>
+        <p>${escape(text)}</p>
+        <p><a href="${loginUrl}">Sign in to AAF CareConnect</a></p>
+        <p>${escape(organization || 'AAF CareConnect')}</p>`;
+      await this.provider.sendEmail(to, 'Training reminder', htmlBody);
+    } catch (error) {
+      logger.error('Failed to send training reminder email', error);
+      throw error;
+    }
+  }
+
   async sendOrganizationWelcomeEmail(to: string, data: { name: string, admin_name: string, temp_password: string, org_id: string }): Promise<void> {
     try {
       // In a real app we'd have a Handlebars template for this, 

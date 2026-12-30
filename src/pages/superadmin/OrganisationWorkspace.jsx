@@ -42,7 +42,7 @@ export default function OrganisationWorkspace() {
     fetchOrgMetrics();
   }, [orgId]);
 
-  const orgName = metrics?.organization?.name || "Loading Organization...";
+  const orgName = metrics?.organization?.name || (loading ? "Loading organisation..." : "Organisation could not be loaded");
   const subscriptionStatus = metrics?.organization?.subscriptions?.[0]?.status || "UNKNOWN";
 
   const renderTabContent = () => {
@@ -75,7 +75,7 @@ export default function OrganisationWorkspace() {
                 <h3 className="text-sm font-semibold text-slate-600">Compliance</h3>
                 <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600"><CheckCircle2 size={16}/></div>
               </div>
-              <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{metrics?.complianceScore || 0}%</p>
+              <p className="font-heading font-bold text-2xl text-slate-900 leading-none">{metrics?.avgCompliance || 0}%</p>
             </div>
 
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
@@ -99,8 +99,8 @@ export default function OrganisationWorkspace() {
         return (
           <div className="p-12 flex flex-col items-center justify-center text-slate-500 bg-white rounded-xl border border-slate-200 shadow-sm mt-6">
             <Building2 size={48} className="text-slate-300 mb-4" />
-            <h3 className="text-lg font-bold text-slate-900 mb-1">Module Active</h3>
-            <p className="text-sm">This reuses the Organisation Admin '{activeTab}' module seamlessly.</p>
+            <h3 className="text-lg font-bold text-slate-900 mb-1">Not available here yet</h3>
+            <p className="text-sm">This section has not been built for the super admin workspace.</p>
           </div>
         );
     }

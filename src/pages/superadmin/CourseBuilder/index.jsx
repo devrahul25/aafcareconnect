@@ -87,6 +87,19 @@ export default function CourseBuilder() {
     }
   });
 
+  const loadFailed = isNew ? createMutation.isError : !isLoading && !courseData;
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-6 text-center">
+        <h1 className="text-xl font-bold text-slate-900 mb-2">This course could not be opened</h1>
+        <p className="text-slate-500 mb-6">Please check your connection and try again.</p>
+        <button onClick={() => navigate('/superadmin/course-library')} className="h-10 px-5 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-500">
+          Back to Course Library
+        </button>
+      </div>
+    );
+  }
+
   if (isNew || isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -97,8 +110,6 @@ export default function CourseBuilder() {
       </div>
     );
   }
-
-  if (!courseData) return null;
 
   const TABS = [
     { id: "info", label: "Course Info", icon: Layout },

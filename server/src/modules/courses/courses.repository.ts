@@ -1012,8 +1012,14 @@ export class CoursesRepository {
     const template = await this.findById(null, childCourse.parent_template_id);
     if (!template || !template.is_template || template.deleted_at) return false;
 
-    if (!this.isCourseOutOfSync(template, childCourse)) return false;
-    await this.syncSingleChildCourse(template, childCourse);
+    // Without its sections the course would look empty, and the sync would add a second copy of everything
+    const child = childCourse.sections
+      ? childCourse
+      : await this.findById(childCourse.organization_id, childCourse.id);
+    if (!child) return false;
+
+    if (!this.isCourseOutOfSync(template, child)) return false;
+    await this.syncSingleChildCourse(template, child);
     return true;
   }
 

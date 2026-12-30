@@ -142,7 +142,9 @@ export class UsersService {
             throw new Error('Can only update roles for active users');
         }
 
-        return UsersRepository.updateUserRole(userId, roleId);
+        const updated = await UsersRepository.updateUserRole(userId, roleId);
+        await permissionService.invalidatePermissions(userId);
+        return updated;
     }
 
     /**
@@ -221,12 +223,30 @@ export class UsersService {
         start_date?: Date;
         responsibility_scope?: any;
     }) {
-        const role = await prisma.role.findUnique({ where: { id: data.role_id } });
+        data = { ...data, email: data.email.trim().toLowerCase() };
+
+        let role = await prisma.role.findUnique({ where: { id: data.role_id } });
+        if (role && role.organization_id !== data.organization_id) {
+            // Every organisation has its own copy of the roles, so use the matching one
+            role = await prisma.role.findFirst({
+                where: { name: role.name, organization_id: data.organization_id }
+            });
+        }
         if (!role) {
-            throw new Error('Role not found');
+            throw new Error('Role not found in this organisation');
         }
         if (role.name === 'super_admin') {
             throw new Error('You cannot assign the Super Admin role.');
+        }
+        data.role_id = role.id;
+
+        // Checked before the login is touched. Firebase ignores case in emails, so compare the same way
+        const existingUser = await prisma.user.findFirst({
+            where: { email: { equals: data.email, mode: 'insensitive' } },
+            include: { staff_profile: true, user_roles: { include: { role: true } } }
+        });
+        if (existingUser?.user_roles.some((ur) => ur.role.name === 'super_admin')) {
+            throw new Error('This email address belongs to a super admin and cannot be invited.');
         }
 
         const tempPassword = Math.random().toString(36).slice(-6) + Math.random().toString(36).slice(-4).toUpperCase() + '!';
@@ -250,11 +270,6 @@ export class UsersService {
             }
         }
 
-        const existingUser = await prisma.user.findUnique({ 
-            where: { email: data.email },
-            include: { staff_profile: true }
-        });
-
         let user;
 
         if (existingUser) {
@@ -267,6 +282,7 @@ export class UsersService {
                     firebase_uid: firebaseUid || existingUser.firebase_uid,
                     organization_id: data.organization_id,
                     status: 'ACTIVE',
+                    deleted_at: null,
                     phone: data.phone || existingUser.phone,
                     user_roles: {
                         deleteMany: {},
@@ -341,6 +357,8 @@ export class UsersService {
                 }
             });
         }
+
+        await permissionService.invalidatePermissions(user.id);
 
         // Send Welcome Email
         const org = await prisma.organization.findUnique({ where: { id: data.organization_id } });
@@ -508,20 +526,13 @@ export class UsersService {
      * Update custom user permissions
      */
     static async updateUserPermissions(userId: string, permissionIds: string[]) {
-        // Delete all existing custom permissions
-        await prisma.userPermission.deleteMany({
-            where: { user_id: userId }
-        });
-
-        // Add new custom permissions
-        if (permissionIds.length > 0) {
-            await prisma.userPermission.createMany({
-                data: permissionIds.map(id => ({
-                    user_id: userId,
-                    permission_id: id
-                }))
-            });
-        }
+        // Replace them together, so a bad id cannot leave the user with none
+        await prisma.$transaction([
+            prisma.userPermission.deleteMany({ where: { user_id: userId } }),
+            prisma.userPermission.createMany({
+                data: permissionIds.map(id => ({ user_id: userId, permission_id: id }))
+            })
+        ]);
 
         // Invalidate the cache so new permissions take effect immediately
         await permissionService.invalidatePermissions(userId);

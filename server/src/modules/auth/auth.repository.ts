@@ -106,14 +106,12 @@ export class AuthRepository {
   }
 
   static async findUserByEmail(email: string) {
-    return prisma.user.findUnique({
-      where: { email },
-      include: {
-        user_roles: {
-          include: { role: true },
-        },
-      },
-    });
+    const include = { user_roles: { include: { role: true } } };
+    // Some emails were saved with capitals, and Firebase ignores case, so fall back to a loose match
+    return (
+      (await prisma.user.findUnique({ where: { email }, include })) ??
+      prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, include })
+    );
   }
 
   static async findUserByFirebaseUid(firebase_uid: string) {
@@ -178,8 +176,8 @@ export class AuthRepository {
       const user = await tx.user.update({
         where: { id: userId },
         data: {
-          // Keep user in PENDING_APPROVAL status until admin approves
-          // status: 'ACTIVE',  // Commented out - admin approval required
+          // An admin has to approve the account before it can be used
+          status: 'PENDING_APPROVAL',
           email_verified: true,
         },
         include: {
@@ -212,7 +210,7 @@ export class AuthRepository {
         data: { consumed_at: new Date() },
       });
 
-      const user = await tx.user.findUnique({ where: { email } });
+      const user = await tx.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
 
       return await tx.verificationToken.create({
         data: {
@@ -280,7 +278,7 @@ export class AuthRepository {
 
     return await prisma.$transaction(async (tx) => {
       let user = await tx.user.findFirst({
-        where: { OR: [{ firebase_uid: firebaseUid }, { email }] },
+        where: { OR: [{ firebase_uid: firebaseUid }, { email: { equals: email, mode: 'insensitive' } }] },
         include: { organization: true, user_roles: { include: { role: true } } }
       });
 
@@ -310,7 +308,7 @@ export class AuthRepository {
           email,
           firebase_uid: firebaseUid,
           organization_id: org.id,
-          status: 'ACTIVE',
+          status: 'PENDING_APPROVAL', // Anyone can press the Google button, so an admin decides
           email_verified: true, // Social logins are pre-verified
         },
         include: { organization: true, user_roles: { include: { role: true } } }

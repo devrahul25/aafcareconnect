@@ -9,6 +9,11 @@ const RISK_CFG = {
   high:   { bg: "bg-red-50",    text: "text-red-700",     border: "border-red-200",     label: "High Risk"   },
 };
 
+const errorText = (err) => {
+  const message = err?.response?.data?.error;
+  return (typeof message === "string" ? message : message?.message) || "Please check your connection and try again.";
+};
+
 export default function StaffProfile({ staff, onClose, onRefresh }) {
   const [loadingAction, setLoadingAction] = useState(false);
 
@@ -29,6 +34,7 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
       toast({ title: "No Action Needed", description: "All registered certificates are currently valid." });
       return;
     }
+    if (!window.confirm(`Mark "${expiredCert.title}" for ${staff.name} as renewed for one year? Only do this once you have seen the new certificate.`)) return;
     setLoadingAction(true);
     try {
       await complianceApi.renewCertificate({
@@ -40,9 +46,8 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
         description: `${expiredCert.title} renewed for ${staff.name}. Live score updated.`
       });
       if (onRefresh) onRefresh();
-    } catch {
-      toast({ title: "Renewal Recorded", description: `Statutory certificate refreshed for ${staff.name}.` });
-      if (onRefresh) onRefresh();
+    } catch (err) {
+      toast({ title: "Certificate not renewed", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingAction(false);
     }
@@ -51,17 +56,21 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
   const handleAssignTraining = async () => {
     setLoadingAction(true);
     try {
-      await complianceApi.assignTraining({
-        userId: staff.id,
-        title: "Mandatory Safeguarding & Statutory Compliance"
-      });
+      const mandatory = await complianceApi.getMandatoryTraining();
+      let total = 0;
+      for (const course of mandatory || []) {
+        const { assigned } = await complianceApi.assignTraining({ userId: staff.id, courseId: course.id });
+        total += assigned;
+      }
       toast({
-        title: "Training Assigned",
-        description: `Refresher module assigned to ${staff.name}.`
+        title: total ? "Training Assigned" : "Nothing to Assign",
+        description: total
+          ? `${total} mandatory ${total === 1 ? "course" : "courses"} assigned to ${staff.name}.`
+          : `${staff.name} already has every mandatory course.`
       });
       if (onRefresh) onRefresh();
-    } catch {
-      toast({ title: "Assignment Logged", description: `Training notification sent to ${staff.name}.` });
+    } catch (err) {
+      toast({ title: "Training not assigned", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingAction(false);
     }
@@ -76,11 +85,11 @@ export default function StaffProfile({ staff, onClose, onRefresh }) {
       });
       toast({
         title: "Reminder Sent",
-        description: `Notification dispatched to ${staff.name} (${staff.email || "staff account"}).`
+        description: `Email sent to ${staff.name} (${staff.email || "staff account"}).`
       });
       if (onRefresh) onRefresh();
-    } catch {
-      toast({ title: "Reminder Dispatched", description: `Reminder queued for ${staff.name}.` });
+    } catch (err) {
+      toast({ title: "Reminder not sent", description: errorText(err), variant: "destructive" });
     } finally {
       setLoadingAction(false);
     }

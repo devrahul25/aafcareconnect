@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Search, UserPlus, UserCog, Loader2, Settings, Trash2 } from "lucide-react";
+import { Search, UserPlus, Loader2, Settings, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiClient } from "@/api/apiClient";
@@ -12,6 +12,7 @@ export default function Staff({ orgId }) {
   const [search, setSearch] = useState("");
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activeTab, setActiveTab] = useState('staff');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const navigate = useNavigate();
@@ -20,14 +21,16 @@ export default function Staff({ orgId }) {
   const fetchStaff = async () => {
       try {
         setLoading(true);
-        const params = { role: 'org_admin,manager,trainer' };
+        const params = { role: 'org_admin,manager,trainer', limit: 1000 };
         const effectiveOrgId = orgId || user?.organization_id || user?.organization?.id;
         if (effectiveOrgId) {
           params.organization_id = effectiveOrgId;
         }
         const res = await apiClient.get('/users', { params });
         setStaff(res.data.data || []);
+        setLoadFailed(false);
       } catch (err) {
+        setLoadFailed(true);
         console.error("Failed to fetch staff:", err);
       } finally {
         setLoading(false);
@@ -49,6 +52,11 @@ export default function Staff({ orgId }) {
   useEffect(() => {
     fetchStaff();
   }, [orgId]);
+
+  const query = search.trim().toLowerCase();
+  const visibleStaff = staff.filter((s) =>
+    `${s.full_name || ''} ${s.email || ''}`.toLowerCase().includes(query)
+  );
 
   return (
     <div className="p-6 space-y-6 animate-fade-in max-w-[1440px] mx-auto">
@@ -128,13 +136,13 @@ export default function Staff({ orgId }) {
                     Loading staff...
                   </td>
                 </tr>
-              ) : staff.length === 0 ? (
+              ) : visibleStaff.length === 0 ? (
                 <tr>
                   <td colSpan="8" className="px-4 py-8 text-center text-slate-500">
-                    No staff found.
+                    {loadFailed ? "Staff could not be loaded. Please refresh the page or sign in again." : "No staff found."}
                   </td>
                 </tr>
-              ) : staff.map((s) => (
+              ) : visibleStaff.map((s) => (
                 <tr key={s.id} className="hover:bg-slate-50/50 transition-colors">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
@@ -186,6 +194,7 @@ export default function Staff({ orgId }) {
 
       {isInviteModalOpen && (
         <InviteStaffWizard 
+          orgId={orgId}
           onClose={() => setIsInviteModalOpen(false)}
           onSuccess={() => fetchStaff()}
         />

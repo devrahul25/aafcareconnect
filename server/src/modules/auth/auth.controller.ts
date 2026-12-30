@@ -66,7 +66,16 @@ export class AuthController {
     try {
       const { email, otpCode } = req.body;
       
-      const { access_token, refresh_token, user } = await authService.verifyOtp(email, otpCode, req);
+      const result = await authService.verifyOtp(email, otpCode, req);
+      if (result.pending) {
+        return res.status(200).json(
+          AuthSerializer.success(
+            { pending_approval: true },
+            'Email verified. An administrator needs to approve your account before you can sign in.'
+          )
+        );
+      }
+      const { access_token, refresh_token, user } = result;
       
       res.status(200).json(
         AuthSerializer.success({
@@ -76,7 +85,7 @@ export class AuthController {
         }, 'Email verified successfully.')
       );
     } catch (error: any) {
-      if (error.message.includes('expired') || error.message.includes('Invalid') || error.message.includes('failed attempts')) {
+      if (error.message.includes('expired') || error.message.includes('Invalid') || error.message.includes('failed attempts') || error.message.includes('already')) {
         res.status(400).json({ success: false, error: error.message, code: 'AUTH_INVALID_OTP' });
       } else {
         logger.error('Verify OTP Error', error);
@@ -116,7 +125,7 @@ export class AuthController {
       const msg = error.message;
       if (msg.includes('Invalid or expired identity token') || msg.includes('Account not found')) {
         res.status(401).json({ success: false, error: msg, code: 'AUTH_UNAUTHORIZED' });
-      } else if (msg.includes('Registration pending') || msg.includes('suspended')) {
+      } else if (/pending|suspended/i.test(msg)) {
         res.status(403).json({ success: false, error: msg, code: 'AUTH_FORBIDDEN' });
       } else {
         logger.error('Login Error', error);
@@ -212,7 +221,7 @@ export class AuthController {
       const msg = error.message;
       if (msg.includes('Invalid or expired identity token')) {
         res.status(401).json({ success: false, error: msg, code: 'AUTH_UNAUTHORIZED' });
-      } else if (msg.includes('suspended')) {
+      } else if (/pending|suspended|inactive/i.test(msg)) {
         res.status(403).json({ success: false, error: msg, code: 'AUTH_FORBIDDEN' });
       } else {
         logger.error('Social Login Error', error);
